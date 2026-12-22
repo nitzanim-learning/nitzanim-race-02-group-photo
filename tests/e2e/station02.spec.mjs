@@ -431,3 +431,69 @@ test('equal photo choices, visible safety, clear lock and completion copy, and o
   const print = await page.pdf({...(process.env.STATION02_SCREENSHOTS ? {path:`${process.env.STATION02_SCREENSHOTS}/station02-print-${info.project.name}.pdf`} : {}), preferCSSPageSize:true});
   expect([...print.toString('latin1').matchAll(/\/Type\s*\/Page\b/g)]).toHaveLength(1);
 });
+
+test('facilitator keyboard and pointer hold; hints reset on activity and phase', async ({page}) => {
+  await warm(page);
+  const logo = page.locator('#brand');
+  const dialog = page.locator('#staff-dialog');
+  for (const key of ['Enter', 'Space']) {
+    await logo.press(key);
+    await expect(dialog).toBeVisible({timeout: 600});
+    await expect(page.locator('#staff-pin')).toBeFocused();
+    await page.locator('#staff-close').click();
+  }
+  await logo.click({delay: 120});
+  await expect(dialog).toBeHidden();
+  await logo.click({delay: 1650});
+  await expect(dialog).toBeVisible();
+  await page.locator('#staff-close').click();
+
+  await page.clock.install();
+  const hint = page.locator('#station-hint');
+  await page.locator('#shuffle').click();
+  await expect(hint).toBeHidden();
+  await page.clock.fastForward(90000);
+  await page.locator('#shuffle').click();
+  await page.clock.fastForward(90000);
+  await expect(hint).toBeHidden();
+  await page.clock.fastForward(91000);
+  const hintButton = hint.locator('button');
+  await hintButton.click();
+  await expect(hint.locator('[role=status]')).toContainText('כרטיס אתגר');
+  await hintButton.click();
+  await expect(hint.locator('[role=status]')).toContainText('הבטיחות וההסכמה');
+  await expect(hintButton).toHaveAttribute('aria-disabled','true');
+  await enterStudio(page);
+  await expect(hint).toBeHidden();
+  await page.clock.fastForward(181000);
+  await hintButton.click();
+  await expect(hint.locator('[role=status]')).toContainText('לפני הצילום');
+});
+
+test('victory chime plays once, only with opted-in sound', async ({page}) => {
+  await page.addInitScript(() => {
+    window.played = [];
+    const proto = AudioContext.prototype;
+    const original = proto.createOscillator;
+    proto.createOscillator = function() {
+      const tone = original.call(this);
+      const start = tone.start;
+      tone.start = (...args) => { window.played.push(tone.frequency.value); start.apply(tone,args); };
+      return tone;
+    };
+  });
+  await warm(page);
+  await page.locator('#sound-toggle').click();
+  await expect(page.locator('#sound-toggle')).toHaveAttribute('aria-pressed','true');
+  await page.evaluate(() => { window.played.length = 0; window.RaceV4.markComplete(); window.RaceV4.markComplete(); });
+  expect(await page.evaluate(() => window.played.map(Math.round))).toEqual([523,659,784,1047]);
+  await page.reload();
+  expect(await page.evaluate(() => window.played)).toEqual([]);
+  await page.evaluate(key => localStorage.removeItem(key), own);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.reload();
+  await page.locator('#sound-toggle').click();
+  await expect(page.locator('#sound-toggle')).toHaveAttribute('aria-pressed','false');
+  await page.evaluate(() => window.RaceV4.markComplete());
+  expect(await page.evaluate(() => window.played)).toEqual([]);
+});
