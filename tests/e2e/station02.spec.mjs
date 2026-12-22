@@ -3,6 +3,8 @@ import AxeBuilder from '@axe-core/playwright';
 import { readFile, mkdir } from 'node:fs/promises';
 
 const errors = new WeakMap();
+const progressWrites = new WeakMap();
+const progressURL = 'https://dqskpereaqhyyqgpgmkz.supabase.co/rest/v1/race_progress';
 const own = 'nitzanim_v1_station02_complete';
 const other = 'nitzanim_v1_station01_complete';
 const photoName = 'nitzanim-team-photo.png';
@@ -10,6 +12,18 @@ const nextStation = '/nitzanim-race-03-local-ai-manifesto/';
 
 test.beforeEach(async ({page}) => {
   const seen = [];
+  const writes = [];
+  progressWrites.set(page, writes);
+  // Never send synthetic teams to the shared production scoreboard, even in live E2E runs.
+  await page.route(`${progressURL}*`, route => {
+    if (route.request().method() === 'POST') {
+      writes.push(route.request().postDataJSON());
+      return route.fulfill({status: 201});
+    }
+    const rows = [1, 2, 3, 4, 5, 6, 6].map((station, index) => ({id: index + 1, station, team_name: 'קבוצת דמה'}));
+    rows.push({id: 8, station: 1, team_name: 'קבוצה לא מלאה'});
+    return route.fulfill({json: rows});
+  });
   errors.set(page, seen);
   page.on('console', msg => { if (msg.type() === 'error') seen.push(msg.text()); });
   page.on('pageerror', error => seen.push(error.message));
@@ -63,10 +77,12 @@ async function installMockCamera(page, allow = true) {
       const draw = document.createElement('canvas');
       draw.width = 360; draw.height = 240;
       const ctx = draw.getContext('2d');
+      let frameNo = 0;
       const paint = () => {
+        frameNo++;
         ctx.fillStyle = '#89bad9'; ctx.fillRect(0, 0, 360, 240);
         ctx.fillStyle = '#f5bd68'; ctx.fillRect(30, 40, 95, 160);
-        ctx.fillStyle = '#eaacc8'; ctx.fillRect(147, 75, 95, 125);
+        ctx.fillStyle = '#eaacc8'; ctx.fillRect(138 + frameNo % 55, 75, 95, 125);
         ctx.fillStyle = '#90deb6'; ctx.fillRect(255, 55, 75, 145);
       };
       paint();
@@ -102,6 +118,7 @@ test('RTL, visible progress map, optional sound and accessible entry', async ({p
   await expect(page.locator('#sound-toggle')).toHaveAttribute('aria-pressed', 'false');
   await page.locator('#race-map summary').click();
   await expect(page.locator('#map-count')).toHaveText('0/6');
+  if (await page.locator('#global-count').count()) await expect(page.locator('#global-count')).toContainText('קבוצה אחת');
   await expect(page.locator('#map-message')).toContainText('עוד לא סומנו');
   const stop = page.locator('[data-stop="02"]');
   await stop.click();
@@ -196,6 +213,11 @@ test('wrong and correct PIN, no false completion, denied-camera gallery fallback
   await healthyAxe(page);
   await page.locator('#staff-pin').fill('2912');
   await page.locator('#staff-form button[type="submit"]').click();
+  if (await page.locator('#staff-menu').count()) {
+    await expect(page.locator('#staff-menu')).toBeVisible();
+    expect(await page.evaluate(key => localStorage.getItem(key), own)).toBeNull();
+    await page.locator('#staff-code').click();
+  }
   await expect(page.locator('#pass-code')).toHaveText('NIZ-2M4');
   expect(await page.evaluate(key => localStorage.getItem(key), own)).toBeNull();
   await expect(page.locator('#approved')).toBeHidden();
@@ -208,4 +230,157 @@ test('wrong and correct PIN, no false completion, denied-camera gallery fallback
   await page.locator('#approved').check();
   await page.locator('#unlock').click();
   expect(await page.evaluate(key => localStorage.getItem(key), own)).toBe('true');
+});
+
+async function selectSolid(page, name, color, width, height) {
+  const png = Buffer.from(await page.evaluate(({color,width,height}) => {
+    const source = document.createElement('canvas'); source.width = width; source.height = height;
+    const ctx = source.getContext('2d'); ctx.fillStyle = color; ctx.fillRect(0,0,width,height);
+    return source.toDataURL().split(',')[1];
+  }, {color,width,height}), 'base64');
+  await page.locator('#gallery').setInputFiles({name:`${name}.png`,mimeType:'image/png',buffer:png});
+}
+
+test('triptych fits three portraits/landscapes in RTL, exports privately offline, saves only on local opt-in', async ({page,context}, info) => {
+  await installMockCamera(page,false);
+  await page.addInitScript(() => {
+    localStorage.setItem('nitzanim_v1_team_name','צוות צילום');
+    localStorage.setItem('nitzanim_v1_start_time',String(Date.now()-90000));
+  });
+  await warm(page);
+  test.skip(!(await page.locator('#capture-modes').count()), 'Staged before V5 activation');
+  await expect(page.locator('#v5-greeting')).toContainText('צוות צילום');
+  await expect(page.locator('#race-elapsed')).toHaveText(/^00:01:[345][0-9]$/);
+  await context.setOffline(true);
+  await page.reload();
+  await enterStudio(page);
+  const requests = [];
+  context.on('request', req => { if (/^https?:/.test(req.url())) requests.push(req.url()); });
+  await page.locator('[data-photo-mode="story"]').click();
+  await page.locator('#camera').click();
+  await expect(page.locator('#photo-status')).toContainText('לא הצלחנו לפתוח');
+  await selectSolid(page,'one','#e04040',175,120);
+  await expect(page.locator('#story-count')).toContainText('1 מתוך 3');
+  await expect(page.locator('#save')).toBeDisabled();
+  await selectSolid(page,'two','#54a565',110,175);
+  await expect(page.locator('#story-count')).toContainText('2 מתוך 3');
+  await page.locator('#story-undo').click();
+  await expect(page.locator('#story-count')).toContainText('1 מתוך 3');
+  await selectSolid(page,'two','#54a565',110,175);
+  await expect(page.locator('#story-count')).toContainText('2 מתוך 3');
+  await selectSolid(page,'three','#4561bf',190,115);
+  await expect(page.locator('#story-count')).toContainText('3 מתוך 3');
+  const rgb = await page.locator('#preview').evaluate(card => [864,540,200].map(x => [...card.getContext('2d').getImageData(x,225,1,1).data].slice(0,3)));
+  expect(rgb).toEqual([[224,64,64],[84,165,101],[69,97,191]]);
+  await page.locator('#frames button').nth(1).click();
+  await page.locator('#stickers button').first().click();
+  await page.locator('#caption').fill('מסע בשלוש תמונות');
+  await healthyAxe(page);
+  const readSaved = () => page.evaluate(() => new Promise((resolve,reject) => {
+    const open = indexedDB.open('nitzanim_v5_journey',1);
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const request = db.transaction('artifacts').objectStore('artifacts').get('station02-photo');
+      request.onerror = () => { db.close(); reject(request.error); };
+      request.onsuccess = () => { db.close(); resolve(request.result ? {team: request.result.team, type: request.result.blob.type} : null); };
+    };
+  }));
+  await pngDownload(page);
+  expect(await readSaved()).toBeNull();
+  await page.locator('#journey-save').click();
+  await expect(page.locator('#journey-status')).toContainText('נשמר');
+  expect(await readSaved()).toEqual({team:'צוות צילום',type:'image/png'});
+  if (process.env.STATION02_SCREENSHOTS) await page.locator('#studio-panel').screenshot({path: `${process.env.STATION02_SCREENSHOTS}/station02-story-${info.project.name}.png`, animations: 'disabled'});
+  await page.locator('#journey-delete').click();
+  await expect(page.locator('#journey-status')).toContainText('נמחק');
+  expect(await readSaved()).toBeNull();
+  expect(requests).toEqual([]);
+});
+
+test('boomerang captures three live frames, GIF plays forward and back, reduced flash and cancellation', async ({page,context}, info) => {
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await installMockCamera(page);
+  await warm(page);
+  test.skip(!(await page.locator('#capture-modes').count()), 'Staged before V5 activation');
+  await enterStudio(page);
+  const requests = [];
+  context.on('request', req => { if (/^https?:/.test(req.url())) requests.push(req.url()); });
+  await page.locator('[data-photo-mode="burst"]').click();
+  await page.locator('#camera').click();
+  await page.locator('#capture').click();
+  await expect(page.locator('#camera-count')).toHaveText('3');
+  await page.locator('#stop-camera').click();
+  await expect(page.locator('#save-gif')).toBeDisabled();
+  await page.locator('#camera').click();
+  await page.evaluate(() => {
+    window.flashSeen = false;
+    new MutationObserver(() => { if (!document.getElementById('camera-flash').hidden) window.flashSeen = true; }).observe(document.getElementById('camera-flash'),{attributes:true});
+  });
+  await page.locator('#capture').click();
+  await expect(page.locator('#camera-count')).toHaveText('3');
+  await expect(page.locator('#camera-count')).toHaveText('2');
+  await expect(page.locator('#camera-count')).toHaveText('1');
+  await expect(page.locator('#save-gif')).toBeEnabled();
+  expect(await page.evaluate(() => window.flashSeen)).toBe(false);
+  const waiting = page.waitForEvent('download');
+  await page.locator('#save-gif').click();
+  const download = await waiting;
+  expect(download.suggestedFilename()).toBe('nitzanim-boomerang.gif');
+  const data = await readFile(await download.path());
+  expect(data.toString('ascii',0,6)).toBe('GIF89a');
+  const frames = await page.evaluate(async base64 => {
+    const bytes = Uint8Array.from(atob(base64), x => x.charCodeAt(0));
+    const decoder = new ImageDecoder({data:bytes,type:'image/gif'});
+    await decoder.tracks.ready;
+    const total = decoder.tracks.selectedTrack.frameCount, result = [];
+    const c = document.createElement('canvas');
+    for (let frameIndex=0; frameIndex<total; frameIndex++) {
+      const {image} = await decoder.decode({frameIndex});
+      c.width = image.displayWidth; c.height = image.displayHeight;
+      c.getContext('2d').drawImage(image,0,0); result.push(c.toDataURL()); image.close();
+    }
+    decoder.close(); return result;
+  }, data.toString('base64'));
+  expect(frames).toHaveLength(4);
+  expect(new Set(frames).size).toBe(3);
+  expect(frames[1]).toBe(frames[3]);
+  expect(requests).toEqual([]);
+  expect(await page.evaluate(() => window.mockTrack.readyState)).toBe('ended');
+  if (process.env.STATION02_SCREENSHOTS) await download.saveAs(`${process.env.STATION02_SCREENSHOTS}/station02-boomerang-${info.project.name}.gif`);
+});
+
+test('demo is isolated, explicit facilitator release reports once, optional quiz keeps original destination', async ({page}) => {
+  await warm(page);
+  test.skip(!(await page.locator('#capture-modes').count()), 'Staged before V5 activation');
+  await openStaff(page);
+  await page.locator('#staff-pin').fill('2912');
+  await page.locator('#staff-form button[type="submit"]').click();
+  await expect(page.locator('#staff-menu')).toBeVisible();
+  await healthyAxe(page);
+  await page.locator('#staff-demo').click();
+  await expect(page.locator('#demo-banner,.demo-banner')).toHaveText('מצב הדגמה');
+  await page.locator('#demo-next').click();
+  await expect(page.locator('#demo-art')).toBeVisible();
+  await page.locator('#demo-next').click();
+  await expect(page.locator('#demo-stage')).toContainText('NIZ-2M4');
+  await healthyAxe(page);
+  await page.locator('#demo-close').click();
+  expect(await page.evaluate(key => localStorage.getItem(key), own)).toBeNull();
+  expect(progressWrites.get(page)).toEqual([]);
+  await openStaff(page);
+  await page.locator('#staff-pin').fill('2912');
+  await page.locator('#staff-form button[type="submit"]').click();
+  await page.locator('#staff-release').click();
+  await expect(page.locator('#v5-complete')).toBeVisible();
+  await expect(page.locator('.secret-letter span[aria-hidden]')).toHaveText('י');
+  await expect(page.locator('#album-bonus')).toBeVisible();
+  await expect.poll(() => progressWrites.get(page)).toEqual([{team_name:'קבוצה',station:2}]);
+  await page.route('**/nitzanim-race-03-local-ai-manifesto/', route => route.fulfill({body:'test destination',contentType:'text/plain'}));
+  await page.locator('#next').click();
+  await expect(page.locator('#trivia-dialog')).toBeVisible();
+  await expect(page.locator('#trivia-answers button')).toHaveCount(3);
+  await healthyAxe(page);
+  await page.locator('#trivia-skip').click();
+  await expect(page).toHaveURL(new RegExp(`${nextStation}$`));
 });
