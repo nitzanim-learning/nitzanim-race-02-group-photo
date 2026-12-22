@@ -1,0 +1,216 @@
+'use strict';
+(() => {
+  const $ = id => document.getElementById(id);
+  const gate = window.RaceGate, state = gate.state;
+  const challengeArt = [
+    '<path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M4 28h30M8 24h23M12 19h15M15 14h8"/><circle cx="19" cy="7" r="3" fill="currentColor"/>',
+    '<path d="M4 27V14l8-4 8-6 8 6 8 4v13h-6v-8q-10-14-20 0v8z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>',
+    '<path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" d="M5 12h8l15-7v22l-15-6H5zM10 21l3 8h6l-3-8m15-7 5-3m-5 9 5 3"/>',
+    '<path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" d="M4 25l8-18 8 18m-13-6h10m8 6V8h9v17"/>'
+  ];
+  const challenges = [
+    ['מגדל אנושי נמוך','צרו מגדל שנראה גבוה רק בזכות זווית הצילום: כולן בכריעה או על הברכיים, על הקרקע, זו לצד זו. אין טיפוס, עמידה על כתפיים או נשיאת משקל של אחרות.','#ffc2d3'],
+    ['גשר ניצנים','הסתדרו בשני צדדים, וצרו קשת רק בעזרת הידיים. השאירו מרווח במרכז ואל תישענו זו על זו.','#c9e8cc'],
+    ['פסל קפוא: קול ראשון','דמיינו רגע שבו מישהי מעזה לדבר ראשונה. תפסו את הרגע בתנוחה קפואה, וכל אחת מוסיפה הבעה או תנועה משלה.','#cbc4ff'],
+    ['אותיות אנושיות','בחרו מילת כוח קצרה כמו עוז. עצבו את האותיות עם הידיים והגוף במרווח בטוח, וצלמו מזווית שבה רואים את המילה.','#ffdf8a']
+  ];
+  const frames = [
+    ['פולארויד','#fff7e7','#23212a','#ffcf55'],['שער ורוד','#ffc2d3','#23212a','#fffaf0'],['לילך קרוע','#cbc4ff','#23212a','#c9e8cc']
+  ];
+  const filters = ['טבעי','שמש רכה','שחור־לבן'];
+  const badges = [
+    ['כוכב','#ffcf55','M32 3l7 19 21 2-16 13 5 20-17-11-18 11 6-20L4 24l21-2z'],
+    ['ברק','#ffc2d3','M34 3L11 34h17l-5 25 32-34H37l7-22z'],
+    ['לב','#ffcf55','M32 54C18 43 5 34 5 20 5 6 25 4 32 17 40 4 59 6 59 20c0 14-13 23-27 34z'],
+    ['תג ניצנים','#c9e8cc','M10 11h44q6 0 6 6v28q0 6-6 6H10q-6 0-6-6V17q0-6 6-6z'],
+    ['בועת דיבור','#cbc4ff','M13 8h38q9 0 9 9v22q0 9-9 9H32L18 60V48h-5q-9 0-9-9V17q0-9 9-9z'],
+    ['סרט גזור','#fffaf0','M6 17L58 9l-4 8 6 7-4 7 5 8-52 9 3-8-6-6 4-8z']
+  ];
+  const deco = 'M19 29h4m8 0h4m8 0h4';
+  const positions = [[.14,.17],[.86,.15],[.85,.84],[.15,.81],[.53,.13],[.54,.84]];
+  const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+  function index(key, max, fallback) { const value = state.read(key, fallback); return Number.isInteger(value) && value >= 0 && value < max ? value : fallback; }
+  let challenge = index('challenge', challenges.length, -1);
+  let stage = state.read('stage', 1) === 2 ? 2 : 1;
+  let safe = state.read('safe', false) === true;
+  let frame = index('frame', frames.length, 0), filter = index('filter', filters.length, 0), activeBadge = -1;
+  let stamps = state.read('stickers', {});
+  if (!stamps || typeof stamps !== 'object' || Array.isArray(stamps)) stamps = {};
+  for (const id of Object.keys(stamps)) {
+    const xy = stamps[id];
+    if (!/^[0-5]$/.test(id) || !Array.isArray(xy) || xy.length !== 2 || !xy.every(v => Number.isFinite(v) && v >= .08 && v <= .92)) delete stamps[id];
+  }
+  const oldCaption = state.read('caption','');
+  $('caption').value = typeof oldCaption === 'string' ? oldCaption.slice(0,32) : '';
+  let image = null, loadId = 0, renderId = 0, cardFile = null, exportURL = null, exported = false, cachedPhoto;
+  const canvas = $('preview'), ctx = canvas.getContext('2d', {alpha:false});
+  function status(text) { $('photo-status').textContent = text; }
+  function setStep(n) { if (!gate.passed()) document.querySelectorAll('.steps li').forEach((el,i)=>i === n-1 ? el.setAttribute('aria-current','step') : el.removeAttribute('aria-current')); }
+  function challengeView() {
+    $('cards').querySelectorAll('button').forEach((el,i) => el.setAttribute('aria-pressed', String(challenge === i)));
+    if (challenge >= 0) {
+      const name = document.createElement('strong'), detail = document.createElement('p');
+      name.textContent = challenges[challenge][0]; detail.textContent = challenges[challenge][1];
+      $('challenge-copy').replaceChildren(name, detail);
+    }
+    $('start').disabled = !safe || challenge < 0;
+  }
+  function choose(i) { challenge = i; state.write('challenge',i); challengeView(); if (image) render(); }
+  challenges.forEach(([name,,tint], i) => {
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'challenge';
+    button.style.setProperty('--tint', tint);
+    button.innerHTML = `<svg viewBox="0 0 40 32" aria-hidden="true">${challengeArt[i]}</svg><strong>${name}</strong>`;
+    button.addEventListener('click', () => choose(i)); $('cards').append(button);
+  });
+  $('shuffle').addEventListener('click', () => { const choices = challenges.map((_,i)=>i).filter(i=>i !== challenge); choose(choices[Math.floor(Math.random()*choices.length)]); });
+  $('safety-ok').checked = safe;
+  $('safety-ok').addEventListener('change', event => { safe = event.target.checked; state.write('safe', safe); challengeView(); if (!safe && !gate.passed()) { $('studio-panel').hidden = true; $('finish-panel').hidden = true; setStep(1); } });
+  challengeView();
+  function showStudio(focus) {
+    $('studio-panel').hidden = false;
+    $('finish-panel').hidden = !exported && !gate.passed(); setStep(exported ? 3 : 2);
+    if (focus) { $('studio-title').focus({preventScroll:true}); $('studio-panel').scrollIntoView({block:'start'}); }
+  }
+  $('start').addEventListener('click', () => { stage = 2; state.write('stage',stage); showStudio(true); });
+  if (stage === 2 && safe && challenge >= 0) {
+    showStudio(false); status('העיצוב נשמר. מטעמי פרטיות, יש לבחור שוב תמונה אחרי רענון.');
+  }
+
+  function pill(parent, name, svg, fn) {
+    const el = document.createElement('button'); el.type = 'button'; el.className = 'pill';
+    if (svg) { el.innerHTML = svg; el.setAttribute('aria-label',name); el.title = name; } else el.textContent = name;
+    el.addEventListener('click',fn); $(parent).append(el);
+  }
+  function badgeSVG(i) { const [,fill,d] = badges[i]; return `<svg viewBox="0 0 64 64" aria-hidden="true"><path d="${d}" fill="${fill}" stroke="#23212a" stroke-width="3.4" stroke-linejoin="round"/>${i === 3 ? '<path d="m32 16 4 9 10 5-10 4-4 10-4-10-10-4 10-5z" fill="#23212a"/>' : i === 4 ? `<path d="${deco}" stroke="#23212a" stroke-width="4" stroke-linecap="round"/>` : ''}</svg>`; }
+  function designView() {
+    $('frames').querySelectorAll('button').forEach((el,i)=>el.setAttribute('aria-pressed', String(frame === i)));
+    $('filters').querySelectorAll('button').forEach((el,i)=>el.setAttribute('aria-pressed', String(filter === i)));
+    $('stickers').querySelectorAll('button').forEach((el,i)=>el.setAttribute('aria-pressed', String(Object.hasOwn(stamps,i))));
+    $('move').disabled = !image || !Object.hasOwn(stamps,activeBadge);
+  }
+  function edit() { designView(); if (image) render(); }
+  frames.forEach(([name], i)=>pill('frames', name, '', () => { frame=i;state.write('frame',i);edit(); }));
+  filters.forEach((name, i)=>pill('filters', name, '', () => { filter=i;state.write('filter',i);edit(); }));
+  badges.forEach(([name], i)=>pill('stickers', name, badgeSVG(i), () => {
+    if (Object.hasOwn(stamps,i)) { if (activeBadge === i) { delete stamps[i]; activeBadge=-1; } else { activeBadge=i; } }
+    else { stamps[i]=[...positions[i]]; activeBadge=i; }
+    state.write('stickers', stamps); edit();
+    if (image) status(activeBadge < 0 ? 'המדבקה הוסרה.' : `מדבקת ${name} נבחרה. הקישו על הפריים כדי למקם אותה, או שוב על המדבקה כדי להסיר.`);
+  }));
+  $('move').addEventListener('click', () => {
+    if (activeBadge < 0) return;
+    const index = positions.findIndex(([x,y])=>x === stamps[activeBadge][0] && y === stamps[activeBadge][1]);
+    stamps[activeBadge]=[...positions[(index+1)%positions.length]]; state.write('stickers',stamps); edit();
+  });
+  canvas.addEventListener('click', event => {
+    if (!Object.hasOwn(stamps,activeBadge)) return;
+    const rect=canvas.getBoundingClientRect();
+    stamps[activeBadge]=[clamp((event.clientX-rect.left)/rect.width,.08,.92),clamp((event.clientY-rect.top)/rect.height,.08,.92)];
+    state.write('stickers',stamps); edit();
+  });
+  $('caption').addEventListener('input', event => { state.write('caption', event.target.value.slice(0,32)); if (image) render(); });
+  designView();
+
+  async function decode(file) {
+    if (file.type && !/^image\/(?!svg\+xml)/i.test(file.type)) throw new Error('format');
+    if (file.size > 30 * 1024 * 1024) throw new Error('size');
+    if (typeof createImageBitmap === 'function') {
+      try { return await createImageBitmap(file, {imageOrientation:'from-image'}); } catch { /* Fallback to the browser image decoder. */ }
+    }
+    const url=URL.createObjectURL(file);
+    try {
+      return await new Promise((resolve,reject)=>{const el=new Image();el.onload=()=>resolve(el);el.onerror=()=>reject(new Error('format'));el.src=url;});
+    } finally { URL.revokeObjectURL(url); }
+  }
+  async function selectPhoto(event) {
+    const file=event.target.files?.[0]; event.target.value='';
+    if (!file) return;
+    const request=++loadId; status('פותחות את התמונה במכשיר…');
+    try {
+      const decoded=await decode(file);
+      if (request !== loadId) { decoded.close?.(); return; }
+      image?.close?.(); image=decoded; cachedPhoto=undefined;
+      if (activeBadge < 0) activeBadge=Object.keys(stamps).map(Number)[0] ?? -1;
+      $('blank').hidden=true; canvas.hidden=false; status('התמונה מוכנה לעריכה.'); edit();
+    } catch(error) { if (request===loadId) status(error.message==='size' ? 'התמונה גדולה מדי. נסו תמונה עד 30 מגה־בייט.' : 'לא הצלחנו לפתוח את התמונה. נסו לצלם שוב או לבחור קובץ JPG או PNG.'); }
+  }
+  $('camera').addEventListener('change', selectPhoto);
+  $('gallery').addEventListener('change', selectPhoto);
+
+  function photoLayer(w,h) {
+    if (cachedPhoto?.w===w && cachedPhoto.h===h && cachedPhoto.filter===filter) return cachedPhoto.layer;
+    const layer=document.createElement('canvas');layer.width=w;layer.height=h;
+    const pp=layer.getContext('2d',{alpha:false,willReadFrequently:filter>0});
+    pp.fillStyle='#fffaf0';pp.fillRect(0,0,w,h);pp.drawImage(image,0,0,w,h);
+    if (filter) {
+      const pix=pp.getImageData(0,0,w,h), d=pix.data;
+      for(let i=0;i<d.length;i+=4) {
+        if(filter===1){d[i]=d[i]*.96+17;d[i+1]=d[i+1]*.95+9;d[i+2]=d[i+2]*.91+7;}
+        else {const gray=d[i]*.2126+d[i+1]*.7152+d[i+2]*.0722;const mix=.87;d[i]=d[i]*(1-mix)+gray*mix;d[i+1]=d[i+1]*(1-mix)+gray*mix;d[i+2]=d[i+2]*(1-mix)+gray*mix;}
+      }
+      pp.putImageData(pix,0,0);
+    }
+    cachedPhoto={w,h,filter,layer}; return layer;
+  }
+  function drawBadge(i,x,y,size) {
+    const [,fill,d]=badges[i];
+    ctx.save();ctx.translate(x,y);ctx.rotate(i%2===0?-.14:.14);ctx.scale(size/64,size/64);ctx.translate(-32,-32);
+    const shape=new Path2D(d);ctx.fillStyle=fill;ctx.strokeStyle='#23212a';ctx.lineWidth=3.4;ctx.lineJoin='round';ctx.fill(shape);ctx.stroke(shape);
+    ctx.fillStyle='#23212a';
+    if (i===3) ctx.fill(new Path2D('m32 16 4 9 10 5-10 4-4 10-4-10-10-4 10-5z'));
+    if (i===4) {ctx.lineWidth=4;ctx.lineCap='round';ctx.stroke(new Path2D(deco));}
+    ctx.restore();
+  }
+  function render() {
+    if (!image) return;
+    const current=++renderId;
+    cardFile=null; $('save').disabled=true; $('share').disabled=true; $('export-link').hidden=true;
+    const horizontal=(image.width||image.naturalWidth)/(image.height||image.naturalHeight);
+    // Preserve the complete photo, even for unusually tall or wide aspect ratios.
+    const scale=Math.min(1060/horizontal,1040), w=Math.max(1,Math.round(horizontal*scale)), h=Math.max(1,Math.round(scale));
+    const side=30, top=55, bottom=115, cardW=Math.max(370,w+2*side), cardH=h+top+bottom;
+    canvas.width=cardW;canvas.height=cardH;
+    const [,bg,ink,accent]=frames[frame], px=Math.round((cardW-w)/2), py=top;
+    ctx.fillStyle=bg;ctx.fillRect(0,0,cardW,cardH);
+    if(frame!==0){ctx.fillStyle=accent;ctx.beginPath();ctx.moveTo(0,cardH-89);for(let i=0;i<=cardW+26;i+=26)ctx.lineTo(i,cardH-89+(i%52===0?6:-4));ctx.lineTo(cardW,cardH);ctx.lineTo(0,cardH);ctx.fill();}
+    ctx.fillStyle=accent;ctx.fillRect(0,0,cardW,45);
+    ctx.fillStyle=ink;ctx.textBaseline='middle';ctx.direction='rtl';ctx.textAlign='right';ctx.font='22px "Secular One", Arial, sans-serif';ctx.fillText('קליק קבוצתי / ניצנים',cardW-20,23,cardW-85);
+    ctx.textAlign='left';ctx.direction='ltr';ctx.font='700 22px Arial, sans-serif';ctx.fillText('02',20,23);
+    ctx.fillRect(px-2,py-2,w+4,h+4);ctx.imageSmoothingQuality='high';ctx.drawImage(photoLayer(w,h),px,py);
+    for(const [i,[x,y]] of Object.entries(stamps)) drawBadge(Number(i),px+w*x,py+h*y,Math.max(32,Math.min(115,Math.min(w,h)*.25)));
+    const cap=$('caption').value.trim().slice(0,32)||'קליק קבוצתי';
+    ctx.textAlign='center';ctx.direction='rtl';ctx.font='46px "Secular One", Arial, sans-serif';ctx.fillText(cap,cardW/2,cardH-68,cardW-46);
+    ctx.font='700 18px Heebo, Arial, sans-serif';ctx.fillText(challenges[challenge]?.[0] || 'יום הנערה',cardW/2,cardH-26,cardW-40);
+    // Encoding a newly drawn canvas does not carry metadata from the source file.
+    canvas.toBlob(blob => {
+      if (current!==renderId) return;
+      if (!blob) {status('שמירת הכרטיס לא הצליחה. נסו לבחור תמונה קטנה יותר.');return;}
+      cardFile=typeof File === 'function' ? new File([blob],'nitzanim-02.jpg',{type:'image/jpeg'}) : blob;
+      $('save').disabled=false;$('share').disabled=false;
+    },'image/jpeg',0.82);
+  }
+  document.fonts?.ready.then(()=>{if(image)render();});
+  function finish() { exported=true; $('finish-panel').hidden=false; setStep(3); }
+  function download(file) {
+    if (!file) return;
+    if (exportURL) URL.revokeObjectURL(exportURL);
+    exportURL=URL.createObjectURL(file);
+    const link=$('export-link');link.href=exportURL;link.hidden=false;link.click();
+    finish(); status('הורדת הכרטיס נשלחה למכשיר. אם היא לא התחילה, השתמשו בקישור שמתחת.');
+  }
+  $('save').addEventListener('click',()=>download(cardFile));
+  $('share').addEventListener('click',async()=>{
+    const file=cardFile;if(!file)return;
+    const data={files:[file]};
+    try {
+      if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function' || !navigator.canShare(data)) {download(file);return;}
+      await navigator.share(data);finish();status('חלון השיתוף נסגר אחרי השיתוף.');
+    } catch (error) {
+      if (error.name==='AbortError') status('השיתוף בוטל. אפשר לנסות שוב או להוריד את הכרטיס.');
+      else download(file);
+    }
+  });
+  $('approved').addEventListener('change',event=>{ $('unlock').disabled=!event.target.checked; });
+  $('unlock').addEventListener('click',()=>{ if(exported && $('approved').checked) gate.unlock(); });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+})();
