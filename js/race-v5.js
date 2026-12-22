@@ -78,18 +78,21 @@
   function beep(success = false) {
     if (!audible || reduced.matches || audio?.state !== 'running') return;
     const now = audio.currentTime;
-    for (const [index, pitch] of (success ? [392, 523] : [440]).entries()) {
-      const at = now + index * 0.075;
+    const victory = success === 'victory';
+    const tune = victory ? [523.25, 659.25, 783.99, 1046.5] : success ? [392, 523] : [440];
+    for (const [index, pitch] of tune.entries()) {
+      const at = now + index * (victory ? 0.09 : 0.075);
+      const length = victory && index === tune.length - 1 ? 0.19 : 0.11;
       const tone = audio.createOscillator();
       const gain = audio.createGain();
       tone.type = 'sine';
       tone.frequency.value = pitch;
       gain.gain.setValueAtTime(0.001, at);
       gain.gain.exponentialRampToValueAtTime(0.045, at + 0.012);
-      gain.gain.exponentialRampToValueAtTime(0.001, at + 0.105);
+      gain.gain.exponentialRampToValueAtTime(0.001, at + length - 0.005);
       tone.connect(gain).connect(audio.destination);
       tone.start(at);
-      tone.stop(at + 0.11);
+      tone.stop(at + length);
     }
   }
   showSound();
@@ -185,7 +188,7 @@
     }
     void reportCompletion();
     notify(saveFailed ? 'תחנה 02 הושלמה, אך לא ניתן לשמור את ההתקדמות לאחר סגירה.' : 'תחנה 02 הושלמה ונוספה למפת המרוץ.');
-    beep(true);
+    beep('victory');
     celebrate();
   }
   function normalizedTeam() {

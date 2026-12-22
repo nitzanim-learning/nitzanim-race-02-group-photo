@@ -38,7 +38,7 @@
   let hold;
   function stop() { clearTimeout(hold); hold = undefined; }
   function open() {
-    hold = undefined;
+    stop();
     if (dialog.open) return;
     pin.value = '';
     $('staff-error').textContent = '';
@@ -51,10 +51,11 @@
   function start() { if (!hold) hold = setTimeout(open, 1500); }
   logo.addEventListener('pointerdown', event => { if (event.isPrimary && event.button === 0) start(); });
   ['pointerup', 'pointerleave', 'pointercancel', 'blur'].forEach(name => logo.addEventListener(name, stop));
+  logo.setAttribute('aria-haspopup', 'dialog');
   logo.addEventListener('keydown', event => {
     if (event.key !== ' ' && event.key !== 'Enter') return;
     event.preventDefault();
-    if (!event.repeat) start();
+    if (!event.repeat) open();
   });
   logo.addEventListener('keyup', stop);
   logo.addEventListener('contextmenu', event => event.preventDefault());
@@ -98,4 +99,78 @@
   $('demo-close').addEventListener('click', () => demo.close());
   window.RaceGate = { state, unlock, passed: () => state.read('passed', false) === true };
   if (window.RaceGate.passed()) showPass(false);
+})();
+
+// A quiet, contextual two-step hint. Delayed until a team stays on a task.
+(function timedHints() {
+  'use strict';
+  const phases = [
+  {
+    "selector": "#finish-panel",
+    "hints": [
+      "בדקו שסיימתן לשמור את התמונה לפני שמציגות את המסך למדריכה.",
+      "לאחר האישור של המדריכה, סמנו את התיבה שמאשרת שקיבלתן אותו."
+    ]
+  },
+  {
+    "selector": "#studio-panel",
+    "hints": [
+      "לפני הצילום, בחרו פורמט אחד: תמונה אחת, GIF קצר או שלוש תמונות.",
+      "אם לא משתמשות במצלמה, פתחו את אפשרות בחירת התמונה מהמכשיר ובחרו תמונה שיש לכן רשות לשתף."
+    ]
+  },
+  {
+    "selector": "#challenge-panel",
+    "hints": [
+      "בחרו כרטיס אתגר והחליטו אם לצלם ידיים וחפצים או פנים בהסכמה.",
+      "לפני שלוחצות על התקדמות, סמנו את שלוש בדיקות הבטיחות וההסכמה."
+    ]
+  }
+];
+  const main = document.querySelector('main');
+  if (!main) return;
+  const block = document.createElement('div');
+  block.id = 'station-hint'; block.hidden = true;
+  const button = document.createElement('button');
+  button.className = 'btn ghost'; button.type = 'button'; button.setAttribute('aria-controls', 'station-hint-copy');
+  const text = document.createElement('p');
+  text.id = 'station-hint-copy'; text.setAttribute('role', 'status');
+  block.append(button, text);
+  let current, host, index, timer, syncPending = false;
+  function visible(selector) {
+    const element = document.querySelector(selector);
+    return element && !element.closest('[hidden], [inert]') && element.getClientRects().length ? element : null;
+  }
+  function arm() {
+    clearTimeout(timer);
+    if (!current || !block.hidden) return;
+    timer = setTimeout(() => { if (current && host?.isConnected) block.hidden = false; }, 180000);
+  }
+  function sync() {
+    const paused = Boolean(visible('#pass') || visible('#demo-dialog') || visible('#staff-dialog'));
+    const candidate = paused ? null : phases.find(({ selector }) => visible(selector));
+    const nextHost = candidate && visible(candidate.host || candidate.selector);
+    if (candidate === current && nextHost === host) return;
+    current = candidate; host = nextHost; index = 0;
+    block.hidden = true; button.textContent = 'צריכות רמז?'; text.textContent = '';
+    button.removeAttribute('aria-disabled');
+    if (host) host.append(block);
+    arm();
+  }
+  button.addEventListener('click', () => {
+    if (!current || index >= current.hints.length) return;
+    text.textContent = current.hints[index++];
+    if (index === current.hints.length) {
+      button.setAttribute('aria-disabled', 'true'); button.textContent = 'קיבלתן שני רמזים';
+    } else button.textContent = 'רמז נוסף';
+  });
+  for (const kind of ['click','input']) main.addEventListener(kind, event => {
+    if (!block.contains(event.target)) arm();
+  });
+  new MutationObserver(() => {
+    if (syncPending) return;
+    syncPending = true;
+    requestAnimationFrame(() => { syncPending = false; sync(); });
+  }).observe(main, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'inert'] });
+  sync();
 })();
