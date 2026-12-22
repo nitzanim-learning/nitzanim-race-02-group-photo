@@ -8,12 +8,33 @@
     '<path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" d="M5 12h8l15-7v22l-15-6H5zM10 21l3 8h6l-3-8m15-7 5-3m-5 9 5 3"/>',
     '<path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" d="M4 25l8-18 8 18m-13-6h10m8 6V8h9v17"/>'
   ];
-  const challenges = [
+  const legacyChallenges = [
     ['מגדל אנושי נמוך','צרו מגדל שנראה גבוה רק בזכות זווית הצילום: כולן בכריעה או על הברכיים, על הקרקע, זו לצד זו. אין טיפוס, עמידה על כתפיים או נשיאת משקל של אחרות.','#ffc2d3'],
     ['גשר ניצנים','הסתדרו בשני צדדים, וצרו קשת רק בעזרת הידיים. השאירו מרווח במרכז ואל תישענו זו על זו.','#c9e8cc'],
     ['פסל קפוא: קול ראשון','דמיינו רגע שבו מישהי מעזה לדבר ראשונה. תפסו את הרגע בתנוחה קפואה, וכל אחת מוסיפה הבעה או תנועה משלה.','#cbc4ff'],
     ['אותיות אנושיות','בחרו מילת כוח קצרה כמו עוז. עצבו את האותיות עם הידיים והגוף במרווח בטוח, וצלמו מזווית שבה רואים את המילה.','#ffdf8a']
   ];
+  // The HTML snapshot supports the same activity if the JSON cannot be reached.
+  // The old page can briefly be served by a previous cached release during an update.
+  const backupElement = $('photo-content-backup');
+  function validContent(data) {
+    const text = value => typeof value === 'string' && value.trim().length > 0;
+    return data && text(data.value) && text(data.valueStatement) && text(data.reflection)
+      && Array.isArray(data.challenges) && data.challenges.length === challengeArt.length
+      && data.challenges.every(challenge => challenge && text(challenge.title) && text(challenge.instructions)
+        && text(challenge.teamPrompt) && /^#[0-9a-f]{6}$/i.test(challenge.tint));
+  }
+  const snapshot = backupElement ? JSON.parse(backupElement.textContent) : null;
+  let challenges = legacyChallenges.map(([title,instructions,tint]) => ({title,instructions,tint}));
+  function setContent(data) {
+    if (!validContent(data)) return false;
+    challenges = data.challenges;
+    $('station-value').textContent = `ערך ניצנים: ${data.value}`;
+    $('station-value-statement').textContent = data.valueStatement;
+    $('station-reflection').textContent = data.reflection;
+    return true;
+  }
+  if (snapshot) setContent(snapshot);
   const frames = [
     ['פולארויד','#fff7e7','#23212a','#ffcf55'],['שער ורוד','#ffc2d3','#23212a','#fffaf0'],['לילך קרוע','#cbc4ff','#23212a','#c9e8cc']
   ];
@@ -50,21 +71,68 @@
     $('cards').querySelectorAll('button').forEach((el,i) => el.setAttribute('aria-pressed', String(challenge === i)));
     if (challenge >= 0) {
       const name = document.createElement('strong'), detail = document.createElement('p');
-      name.textContent = challenges[challenge][0]; detail.textContent = challenges[challenge][1];
+      const current = challenges[challenge];
+      name.textContent = current.title; detail.textContent = current.instructions;
       $('challenge-copy').replaceChildren(name, detail);
+      if (current.teamPrompt) {
+        const prompt = document.createElement('p'); prompt.className = 'team-prompt';
+        prompt.textContent = `עבודת צוות: ${current.teamPrompt}`; $('challenge-copy').append(prompt);
+      }
     }
     $('start').disabled = !safe || challenge < 0;
   }
   function choose(i) { challenge = i; state.write('challenge',i); challengeView(); if (image) render(); }
-  challenges.forEach(([name,,tint], i) => {
-    const button = document.createElement('button'); button.type = 'button'; button.className = 'challenge';
-    button.style.setProperty('--tint', tint);
-    button.innerHTML = `<svg viewBox="0 0 40 32" aria-hidden="true">${challengeArt[i]}</svg><strong>${name}</strong>`;
-    button.addEventListener('click', () => choose(i)); $('cards').append(button);
-  });
+  function challengeCards() {
+    $('cards').replaceChildren(...challenges.map(({title,tint}, i) => {
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'challenge';
+      button.style.setProperty('--tint', tint);
+      button.innerHTML = `<svg viewBox="0 0 40 32" aria-hidden="true">${challengeArt[i]}</svg>`;
+      const label = document.createElement('strong'); label.textContent = title; button.append(label);
+      button.addEventListener('click', () => choose(i)); return button;
+    }));
+  }
+  challengeCards();
+  if (backupElement) {
+    const fallback = $('content-status');
+    const updateConnectivity = () => {
+      if (!navigator.onLine) {
+        fallback.textContent = 'אין חיבור לרשת. משתמשות בעותק השמור של האתגרים; צילום ועריכה זמינים במכשיר.';
+        fallback.hidden = false;
+      }
+    };
+    window.addEventListener('offline', updateConnectivity);
+    async function syncContent() {
+      if (!navigator.onLine) { updateConnectivity(); return; }
+      try {
+        const response = await fetch('./data/photo-challenges.json');
+        if (!response.ok) throw new Error('content');
+        const data = await response.json();
+        const same = JSON.stringify(data.challenges) === JSON.stringify(challenges);
+        if (!setContent(data)) throw new Error('content');
+        if (!same) {
+          const focusedCard = [...$('cards').children].indexOf(document.activeElement);
+          challengeCards(); challengeView();
+          if (focusedCard >= 0) $('cards').children[focusedCard]?.focus();
+          if (image) render();
+        }
+        if (navigator.onLine) fallback.hidden = true;
+      } catch {
+        fallback.textContent = 'קובץ האתגרים לא נטען. ממשיכות עם העותק השמור בתחנה.';
+        fallback.hidden = false;
+      }
+    }
+    window.addEventListener('online', syncContent);
+    syncContent();
+  }
   $('shuffle').addEventListener('click', () => { const choices = challenges.map((_,i)=>i).filter(i=>i !== challenge); choose(choices[Math.floor(Math.random()*choices.length)]); });
-  $('safety-ok').checked = safe;
-  $('safety-ok').addEventListener('change', event => { safe = event.target.checked; state.write('safe', safe); challengeView(); if (!safe && !gate.passed()) { $('studio-panel').hidden = true; $('finish-panel').hidden = true; setStep(1); } });
+  const safetyChecks = ['safety-ok', 'safety-space', 'safety-consent'].map($).filter(Boolean);
+  for (const box of safetyChecks) {
+    box.checked = safe;
+    box.addEventListener('change', () => {
+      safe = safetyChecks.every(input => input.checked); state.write('safe', safe); challengeView();
+      if (!safe && !gate.passed()) { $('studio-panel').hidden = true; $('finish-panel').hidden = true; setStep(1); }
+    });
+  }
   challengeView();
   function showStudio(focus) {
     $('studio-panel').hidden = false;
@@ -129,7 +197,17 @@
     try {
       const decoded=await decode(file);
       if (request !== loadId) { decoded.close?.(); return; }
-      image?.close?.(); image=decoded; cachedPhoto=undefined;
+      const w=decoded.naturalWidth || decoded.width, h=decoded.naturalHeight || decoded.height;
+      try {
+        if (!w || !h) throw new Error('format');
+        const shrink=Math.min(1,1280/Math.max(w,h));
+        const raster=document.createElement('canvas');
+        raster.width=Math.max(1,Math.round(w*shrink)); raster.height=Math.max(1,Math.round(h*shrink));
+        const pixels=raster.getContext('2d',{alpha:false});
+        pixels.imageSmoothingQuality='high'; pixels.fillStyle='#fffaf0'; pixels.fillRect(0,0,raster.width,raster.height);
+        pixels.drawImage(decoded,0,0,raster.width,raster.height);
+        image=raster; cachedPhoto=undefined;
+      } finally { decoded.close?.(); }
       if (activeBadge < 0) activeBadge=Object.keys(stamps).map(Number)[0] ?? -1;
       $('blank').hidden=true; canvas.hidden=false; status('התמונה מוכנה לעריכה.'); edit();
     } catch(error) { if (request===loadId) status(error.message==='size' ? 'התמונה גדולה מדי. נסו תמונה עד 30 מגה־בייט.' : 'לא הצלחנו לפתוח את התמונה. נסו לצלם שוב או לבחור קובץ JPG או PNG.'); }
@@ -180,7 +258,7 @@
     for(const [i,[x,y]] of Object.entries(stamps)) drawBadge(Number(i),px+w*x,py+h*y,Math.max(32,Math.min(115,Math.min(w,h)*.25)));
     const cap=$('caption').value.trim().slice(0,32)||'קליק קבוצתי';
     ctx.textAlign='center';ctx.direction='rtl';ctx.font='46px "Secular One", Arial, sans-serif';ctx.fillText(cap,cardW/2,cardH-68,cardW-46);
-    ctx.font='700 18px Heebo, Arial, sans-serif';ctx.fillText(challenges[challenge]?.[0] || 'יום הנערה',cardW/2,cardH-26,cardW-40);
+    ctx.font='700 18px Heebo, Arial, sans-serif';ctx.fillText(challenges[challenge]?.title || 'יום הנערה',cardW/2,cardH-26,cardW-40);
     // Encoding a newly drawn canvas does not carry metadata from the source file.
     canvas.toBlob(blob => {
       if (current!==renderId) return;
@@ -191,26 +269,29 @@
   }
   document.fonts?.ready.then(()=>{if(image)render();});
   function finish() { exported=true; $('finish-panel').hidden=false; setStep(3); }
-  function download(file) {
+  function download(file, shareFallback = false) {
     if (!file) return;
     if (exportURL) URL.revokeObjectURL(exportURL);
     exportURL=URL.createObjectURL(file);
     const link=$('export-link');link.href=exportURL;link.hidden=false;link.click();
-    finish(); status('הורדת הכרטיס נשלחה למכשיר. אם היא לא התחילה, השתמשו בקישור שמתחת.');
+    finish(); status(shareFallback ? 'השיתוף אינו זמין במכשיר כרגע. הכרטיס נשלח להורדה; אם היא לא התחילה, השתמשו בקישור שמתחת.' : 'הורדת הכרטיס נשלחה למכשיר. אם היא לא התחילה, השתמשו בקישור שמתחת.');
   }
   $('save').addEventListener('click',()=>download(cardFile));
   $('share').addEventListener('click',async()=>{
     const file=cardFile;if(!file)return;
     const data={files:[file]};
     try {
-      if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function' || !navigator.canShare(data)) {download(file);return;}
+      if (typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function' || !navigator.canShare(data)) {download(file, true);return;}
       await navigator.share(data);finish();status('חלון השיתוף נסגר אחרי השיתוף.');
     } catch (error) {
       if (error.name==='AbortError') status('השיתוף בוטל. אפשר לנסות שוב או להוריד את הכרטיס.');
-      else download(file);
+      else download(file, true);
     }
   });
   $('approved').addEventListener('change',event=>{ $('unlock').disabled=!event.target.checked; });
   $('unlock').addEventListener('click',()=>{ if(exported && $('approved').checked) gate.unlock(); });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {
+    const fallback = $('content-status');
+    if (fallback && fallback.hidden) { fallback.textContent = 'לא הצלחנו להכין את התחנה לפתיחה מחדש בלי רשת. השאירו את העמוד פתוח כדי להמשיך לצלם ולערוך.'; fallback.hidden = false; }
+  });
 })();
