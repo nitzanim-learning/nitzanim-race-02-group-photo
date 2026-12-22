@@ -284,7 +284,7 @@
         if (batch.length < 1000) {
           if (current === countVersion && navigator.onLine) {
             const count = [...rows.values()].filter(set => set.size === 6).length;
-            onlineCount.textContent = count === 1 ? 'קבוצה אחת כבר סיימה את המרוץ · מקוון בלבד' : `${count} קבוצות כבר סיימו את המרוץ · מקוון בלבד`;
+            onlineCount.textContent = count === 1 ? 'קבוצה אחת כבר סיימה את המרוץ' : `${count} קבוצות כבר סיימו את המרוץ`;
             onlineCount.hidden = false;
           }
           return;
