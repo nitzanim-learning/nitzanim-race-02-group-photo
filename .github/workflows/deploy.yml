@@ -1,33 +1,113 @@
-name: Deploy station to GitHub Pages
+name: Station 02 · QA and Pages
 on:
   push:
     branches: [main]
+    tags: ['v*']
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
-  group: pages
+  group: station-02-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  deploy:
+  qa:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Detect station version
+        id: mode
+        run: |
+          if grep -q 'js/race-v4.js' index.html; then
+            echo 'v4=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'v4=false' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Prepare legacy station when V4 is not active
+        if: steps.mode.outputs.v4 == 'false'
+        run: |
+          mkdir -p _site/js _site/data
+          cp index.html sw.js _site/
+          cp js/gatekeeper.js js/photo-studio-v3.js _site/js/
+          cp data/*.json _site/data/
+          touch _site/.nojekyll
+      - uses: actions/setup-node@v4
+        if: steps.mode.outputs.v4 == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: steps.mode.outputs.v4 == 'true'
+      - run: npm run lint
+        if: steps.mode.outputs.v4 == 'true'
+      - run: npm run build
+        if: steps.mode.outputs.v4 == 'true'
+      - run: npx playwright install --with-deps chromium
+        if: steps.mode.outputs.v4 == 'true'
+      - run: npm test -- --workers=2
+        if: steps.mode.outputs.v4 == 'true'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: station02-playwright
+          path: playwright-report/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request'
+        with:
+          name: station02-preview-pr-${{ github.event.number }}
+          path: _site/
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: _site
+      - name: Package tagged release
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: tar -czf station02-site.tgz -C _site .
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: station02-release
+          path: station02-site.tgz
+  link-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: lycheeverse/lychee-action@v2
+        with:
+          fail: true
+          args: >-
+            --no-progress --max-retries 2 --timeout 18
+            --base https://nitzanim-learning.github.io/nitzanim-race-02-group-photo/
+            --exclude ^https://nitzanim-learning.github.io/nitzanim-race-02-group-photo/
+            index.html README.md
+  deploy:
+    needs: qa
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
-      - name: Prepare static site
-        run: |
-          mkdir -p _site/js _site/data
-          cp index.html sw.js _site/
-          cp js/*.js _site/js/
-          cp data/*.json _site/data/
-          touch _site/.nojekyll
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: _site
       - uses: actions/deploy-pages@v4
         id: deployment
+  release:
+    needs: qa
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: station02-release
+      - run: gh release create "$GITHUB_REF_NAME" station02-site.tgz --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
