@@ -9,7 +9,7 @@
     '<path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" d="M4 25l8-18 8 18m-13-6h10m8 6V8h9v17"/>'
   ];
   const legacyChallenges = [
-    ['מגדל אנושי נמוך','צרו מגדל שנראה גבוה רק בזכות זווית הצילום: כולן בכריעה או על הברכיים, על הקרקע, זו לצד זו. אין טיפוס, עמידה על כתפיים או נשיאת משקל של אחרות.','#ffc2d3'],
+    ['מגדל אנושי נמוך','אחת כורעת קרוב למצלמה והשנייה עומדת מאחוריה, עם כפות הרגליים של שתיהן על הקרקע. צלמו מזווית נמוכה כדי שרק בתמונה ייראה שהן בגבהים שונים.','#ffc2d3'],
     ['גשר ניצנים','הסתדרו בשני צדדים, וצרו קשת רק בעזרת הידיים. השאירו מרווח במרכז ואל תישענו זו על זו.','#c9e8cc'],
     ['פסל קפוא: קול ראשון','דמיינו רגע שבו מישהי מעזה לדבר ראשונה. תפסו את הרגע בתנוחה קפואה, וכל אחת מוסיפה הבעה או תנועה משלה.','#cbc4ff'],
     ['אותיות אנושיות','בחרו מילת כוח קצרה כמו עוז. עצבו את האותיות עם הידיים והגוף במרווח בטוח, וצלמו מזווית שבה רואים את המילה.','#ffdf8a']
@@ -54,7 +54,8 @@
   const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
   function index(key, max, fallback) { const value = state.read(key, fallback); return Number.isInteger(value) && value >= 0 && value < max ? value : fallback; }
   let challenge = index('challenge', challenges.length, -1);
-  let stage = state.read('stage', 1) === 2 ? 2 : 1;
+  const savedStage = state.read('stage', 1);
+  let stage = [2,3].includes(savedStage) ? savedStage : 1;
   let safe = state.read('safe', false) === true;
   let frame = index('frame', frames.length, 0), filter = index('filter', filters.length, 0), activeBadge = -1;
   let stamps = state.read('stickers', {});
@@ -96,6 +97,7 @@
   let cameraRequest = 0, cameraOpen = false, stream = null;
   viewTeam();
   window.addEventListener('storage', event => { if (event.key === teamKey || event.key === null) viewTeam(); });
+  window.addEventListener('race:registration', viewTeam);
   const canvas = $('preview');
   const subjects = [...$('photo-subject').querySelectorAll('[data-subject]')];
   const subjectKey = 'nitzanim_v1_race02_photo_subject_session';
@@ -114,7 +116,7 @@
       : 'נבחר: פנים. הכניסו לפריים רק מי שהסכימה להופיע, גם בתמונה מהגלריה.';
   }
   function status(text) { $('photo-status').textContent = text; }
-  function setStep(n) { if (!gate.passed()) document.querySelectorAll('.steps li').forEach((el,i)=>i === n-1 ? el.setAttribute('aria-current','step') : el.removeAttribute('aria-current')); }
+  function setStep(n) { if (!gate.passed()) document.querySelectorAll('.steps li').forEach((el,i)=>i === n-1 ? el.setAttribute('aria-current','step') : el.removeAttribute('aria-current')); queueMicrotask(reflectCompletion); }
   const handsIdeas = [
     'סדרו ידיים או חפצים זה ליד זה, וצלמו מזווית נמוכה כדי שייראו כמו מגדל. השאירו פנים מחוץ לתמונה.',
     'צרו קשת משני צדי התמונה בעזרת ידיים או חפצים. השאירו רווח באמצע וצלמו בלי פנים.',
@@ -209,8 +211,33 @@
     });
     else { reveal(); if (focus) $('studio-title').focus(); }
   }
+  function showAssistedReview() {
+    stopCamera();
+    $('finish-panel').hidden = false;
+    $('approved-label').hidden = !exported;
+    $('unlock').hidden = !exported;
+    $('finish-now').textContent = exported ? 'הראו למדריכה את הכרטיס.' : 'הסטודיו דולג בסיוע מדריכה. לא נוצר כרטיס צילום. אישור מעבר זמין למדריכה בלבד.';
+    setStep(3);
+    $('finish-title').focus();
+  }
+  const canAssist = () => !window.RaceV4.completed();
+  window.RaceAssist?.mount($('challenge-panel'), {
+    current: () => canAssist() && stage === 1 ? 1 : null,
+    advance: () => { stage = 2; state.write('stage', stage); showStudio(true); },
+    description: () => 'פתיחת הסטודיו לא מסמנת הסכמה לצילום. צילום ובחירת תמונה יישארו חסומים בלי בדיקות הבטיחות.',
+  });
+  window.RaceAssist?.mount($('studio-panel'), {
+    current: () => canAssist() && stage === 2 && !exported ? 2 : null,
+    advance: () => { stage = 3; state.write('stage', stage); showAssistedReview(); },
+    description: () => 'עוברות לאישור התחנה. הפעולה לא יוצרת תמונה ולא מפעילה מצלמה.',
+  });
+  window.RaceAssist?.mount($('finish-panel'), {
+    current: () => canAssist() && !$('finish-panel').hidden ? 3 : null,
+    advance: () => gate.unlock({ approved: true }),
+  });
+  if (stage === 3 && canAssist()) queueMicrotask(showAssistedReview);
   $('start').addEventListener('click', () => { if (!subject || !safe || challenge < 0) return; stage = 2; state.write('stage',stage); showStudio(true); });
-  if (stage === 2 && safe && challenge >= 0 && subject) {
+  if (stage === 2) {
     showStudio(false); status('העיצוב נשמר. מטעמי פרטיות, יש לבחור שוב תמונה אחרי רענון.');
   }
 
@@ -613,7 +640,7 @@
     status('הורדת הכרטיס נשלחה למכשיר. אם היא לא התחילה, השתמשו בקישור שמתחת.');
   }
   function finishExport() {
-    exported = true;
+    exported = true; stage = 3;
     $('show-facilitator').hidden = false;
     $('studio-now').textContent = 'הראו את הכרטיס למדריכה.';
     const finish = $('finish-panel');
@@ -749,8 +776,13 @@
     $('completion-card').hidden = $('pass').hidden;
     $('completed-title').hidden = $('v5-complete').hidden;
     $('unlock-lock').hidden = $('unlock').hidden || !$('unlock').disabled;
-    const next = !$('unlock').hidden && $('approved').checked ? `לחצו על ״${$('unlock').textContent}״.`
-      : !$('pass').hidden ? 'לחצו על ״לתחנה הבאה״ כשאתן מוכנות להמשיך.' : 'הראו למדריכה את הכרטיס על המסך.';
+    const next = stage === 3 && !exported && !gate.passed() ? 'הסטודיו דולג בסיוע מדריכה. לא נוצר כרטיס צילום. אישור מעבר זמין למדריכה בלבד.' : !$('unlock').hidden && $('approved').checked ? `לחצו על ״${$('unlock').textContent}״.`
+      : !$('pass').hidden ? 'בדקו במפת המרוץ מה עוד לא הושלם, ואז סרקו את הקוד בתחנה שאליה תגיעו.' : 'הראו למדריכה את הכרטיס על המסך.';
+    const stageButtons = [['challenge-panel',stage === 1],['studio-panel',stage === 2 && !exported],['finish-panel', !$('finish-panel').hidden]];
+    for (const [id, active] of stageButtons) {
+      const button = $(id).querySelector('.race-assist-button');
+      if (button) button.hidden = !active || !canAssist();
+    }
     if ($('finish-now').textContent !== next) $('finish-now').textContent = next;
     $('journey-lock').textContent = $('journey-save').disabled ? 'קודם הורידו כרטיס מחדש.' : '';
   }

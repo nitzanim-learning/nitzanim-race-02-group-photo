@@ -205,7 +205,8 @@
   function elapsed() {
     let start = NaN;
     try {
-      const raw = localStorage.getItem('nitzanim_v1_start_time');
+      const name = localStorage.getItem('nitzanim_v1_team_name');
+      const raw = name && name === localStorage.getItem('nitzanim_v1_hub_registered_team') && localStorage.getItem('nitzanim_v1_start_time');
       if (raw) {
         let value = raw;
         try { value = JSON.parse(raw); } catch { /* ISO strings may be stored directly. */ }
@@ -222,10 +223,11 @@
   }
   welcome();
   elapsed();
+  window.addEventListener('race:registration', () => { welcome(); elapsed(); });
   setInterval(() => { if (!document.hidden) elapsed(); }, 1000);
   window.addEventListener('storage', event => {
     if (event.key === 'nitzanim_v1_team_name' || event.key === null) welcome();
-    if (event.key === 'nitzanim_v1_start_time' || event.key === null) elapsed();
+    if (['nitzanim_v1_start_time','nitzanim_v1_hub_registered_team'].includes(event.key) || event.key === null) elapsed();
   });
 
   const splash = $('station-splash');
@@ -303,11 +305,12 @@
   window.addEventListener('offline', () => { pauseOnlineCount(); onlineCount.hidden = true; });
   window.addEventListener('online', () => { if (map.open) void refreshGlobal(); });
   async function reportCompletion() {
+    window.dispatchEvent(new Event('race:station-complete'));
     if (!navigator.onLine) return;
     try {
       await fetch(progressURL, {
         method: 'POST', headers: {apikey: publicKey, 'Content-Type': 'application/json', Prefer: 'return=minimal'},
-        body: JSON.stringify({team_name: normalizedTeam() || 'קבוצה', station: Number(station)}),
+        body: JSON.stringify({team_name: window.RaceFreeEntry?.progressTeam() || 'קבוצה', station: Number(station)}),
         signal: AbortSignal.timeout(2500)
       });
     } catch { /* Online-only scoreboard, no retry or failure UI. */ }
