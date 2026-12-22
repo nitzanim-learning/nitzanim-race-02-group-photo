@@ -8,7 +8,7 @@ const progressURL = 'https://dqskpereaqhyyqgpgmkz.supabase.co/rest/v1/race_progr
 const own = 'nitzanim_v1_station02_complete';
 const other = 'nitzanim_v1_station01_complete';
 const photoName = 'nitzanim-team-photo.png';
-const nextStation = '/nitzanim-race-03-local-ai-manifesto/';
+const nextStation = '/nitzanim-race-hub/';
 
 test.beforeEach(async ({page}) => {
   const seen = [];
@@ -247,6 +247,7 @@ test('triptych fits three portraits/landscapes in RTL, exports privately offline
   await installMockCamera(page,false);
   await page.addInitScript(() => {
     localStorage.setItem('nitzanim_v1_team_name','צוות צילום');
+    localStorage.setItem('nitzanim_v1_hub_registered_team','צוות צילום');
     localStorage.setItem('nitzanim_v1_start_time',String(Date.now()-90000));
   });
   await warm(page);
@@ -354,7 +355,7 @@ test('boomerang captures three live frames, GIF plays forward and back, reduced 
   if (process.env.STATION02_SCREENSHOTS) await download.saveAs(`${process.env.STATION02_SCREENSHOTS}/station02-boomerang-${info.project.name}.gif`);
 });
 
-test('demo is isolated, explicit facilitator release reports once, optional quiz keeps original destination', async ({page}) => {
+test('demo is isolated, explicit facilitator release reports once, optional quiz returns to free-scan map', async ({page}) => {
   await warm(page);
   test.skip(!(await page.locator('#capture-modes').count()), 'Staged before V5 activation');
   await openStaff(page);
@@ -380,7 +381,7 @@ test('demo is isolated, explicit facilitator release reports once, optional quiz
   await expect(page.locator('.secret-letter span[aria-hidden]')).toHaveText('י');
   await expect(page.locator('#album-bonus')).toBeVisible();
   await expect.poll(() => progressWrites.get(page)).toEqual([{team_name:'קבוצה',station:2}]);
-  await page.route('**/nitzanim-race-03-local-ai-manifesto/', route => route.fulfill({body:'test destination',contentType:'text/plain'}));
+  await page.route('**/nitzanim-race-hub/', route => route.fulfill({body:'test destination',contentType:'text/plain'}));
   await page.locator('#next').click();
   await expect(page.locator('#trivia-dialog')).toBeVisible();
   await expect(page.locator('#trivia-answers button')).toHaveCount(3);
