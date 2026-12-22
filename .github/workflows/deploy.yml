@@ -43,8 +43,14 @@ jobs:
         if: steps.mode.outputs.v4 == 'true'
       - run: npm run build
         if: steps.mode.outputs.v4 == 'true'
-      - run: npx playwright install --with-deps chromium
+      - name: Select Chromium for Playwright
         if: steps.mode.outputs.v4 == 'true'
+        run: |
+          if command -v google-chrome; then
+            echo "CHROME_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
+          else
+            npx playwright install chromium
+          fi
       - run: npm test -- --workers=2
         if: steps.mode.outputs.v4 == 'true'
       - uses: actions/upload-artifact@v4
