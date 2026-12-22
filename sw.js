@@ -1,18 +1,43 @@
 'use strict';
-const CACHE = 'nitzanim_v1_race02_shell_3';
-const scope = self.registration.scope;
-const assets = ['index.html', 'js/photo-studio-v3.js', 'js/gatekeeper.js', 'data/photo-challenges.json'].map(path => new URL(path,scope).href);
-const assetKeys = new Map(assets.map(asset => { const url = new URL(asset); return [url.origin + url.pathname, asset]; }));
-self.addEventListener('install', event => event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(assets.map(asset => new Request(asset, {cache:'reload'})))).then(() => self.skipWaiting())));
-self.addEventListener('activate', event => event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k=>k.startsWith('nitzanim_v1_race02_shell_') && k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
-self.addEventListener('fetch', event => {
-  if (event.request.method!=='GET' || !event.request.url.startsWith(scope)) return;
-  const url=new URL(event.request.url);
-  const canonical=event.request.mode==='navigate' && (url.pathname===new URL(scope).pathname || url.pathname===new URL(assets[0]).pathname) ? assets[0] : assetKeys.get(url.origin+url.pathname);
-  if (!canonical) return;
-  event.respondWith((async()=>{
-    const cache=await caches.open(CACHE);
-    try {const response=await fetch(event.request);if(response.ok){await cache.put(canonical,response.clone());return response;}const cached=await cache.match(canonical);return cached||response;}
-    catch {return (await cache.match(canonical))||Response.error();}
+const PREFIX = 'nitzanim_v1_race02_shell_';
+const CACHE = `${PREFIX}4`;
+const root = new URL(self.registration.scope);
+const shell = ['index.html', 'css/tokens.css', 'css/studio-v4.css', 'js/race-v4.js', 'js/gatekeeper-v4.js', 'js/photo-studio-v4.js', 'assets/mark.svg'];
+const json = ['data/photo-challenges.json'];
+const staticURLs = new Set(shell.map(path => new URL(path, root).href));
+const jsonURLs = new Set(json.map(path => new URL(path, root).href));
+const page = new URL('index.html', root).href;
+
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    // Add the entire release together before activating it, so HTML and JS stay compatible offline.
+    await cache.addAll([...staticURLs, ...jsonURLs].map(url => new Request(url, {cache: 'reload'})));
+    await self.skipWaiting();
   })());
+});
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    await Promise.all((await caches.keys()).filter(key => key.startsWith(PREFIX) && key !== CACHE).map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+self.addEventListener('fetch', event => {
+  const {request} = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  const canonical = url.origin + url.pathname;
+  const isPage = request.mode === 'navigate' && (canonical === page || canonical === root.href);
+  if (jsonURLs.has(canonical)) {
+    const cache = caches.open(CACHE);
+    const refresh = fetch(request).then(async response => {
+      if (response.ok) await (await cache).put(canonical, response.clone());
+      return response;
+    }).catch(() => null);
+    event.waitUntil(refresh.then(() => {}));
+    event.respondWith(cache.then(async storage => (await storage.match(canonical)) || (await refresh) || Response.error()));
+  } else if (isPage || staticURLs.has(canonical)) {
+    const key = isPage ? page : canonical;
+    event.respondWith(caches.open(CACHE).then(async storage => (await storage.match(key)) || fetch(request)));
+  }
 });
