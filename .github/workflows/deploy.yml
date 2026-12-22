@@ -19,13 +19,13 @@ jobs:
       - name: Detect station version
         id: mode
         run: |
-          if grep -q 'js/race-v4.js' index.html; then
-            echo 'v4=true' >> "$GITHUB_OUTPUT"
+          if grep -Eq 'js/race-v[45]\.js' index.html; then
+            echo 'modern=true' >> "$GITHUB_OUTPUT"
           else
-            echo 'v4=false' >> "$GITHUB_OUTPUT"
+            echo 'modern=false' >> "$GITHUB_OUTPUT"
           fi
-      - name: Prepare legacy station when V4 is not active
-        if: steps.mode.outputs.v4 == 'false'
+      - name: Prepare legacy station when no modern build is active
+        if: steps.mode.outputs.modern == 'false'
         run: |
           mkdir -p _site/js _site/data
           cp index.html sw.js _site/
@@ -33,18 +33,18 @@ jobs:
           cp data/*.json _site/data/
           touch _site/.nojekyll
       - uses: actions/setup-node@v4
-        if: steps.mode.outputs.v4 == 'true'
+        if: steps.mode.outputs.modern == 'true'
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-        if: steps.mode.outputs.v4 == 'true'
+        if: steps.mode.outputs.modern == 'true'
       - run: npm run lint
-        if: steps.mode.outputs.v4 == 'true'
+        if: steps.mode.outputs.modern == 'true'
       - run: npm run build
-        if: steps.mode.outputs.v4 == 'true'
+        if: steps.mode.outputs.modern == 'true'
       - name: Select Chromium for Playwright
-        if: steps.mode.outputs.v4 == 'true'
+        if: steps.mode.outputs.modern == 'true'
         run: |
           if command -v google-chrome; then
             echo "CHROME_PATH=$(command -v google-chrome)" >> "$GITHUB_ENV"
@@ -52,7 +52,7 @@ jobs:
             npx playwright install chromium
           fi
       - run: npm test -- --workers=2
-        if: steps.mode.outputs.v4 == 'true'
+        if: steps.mode.outputs.modern == 'true'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
