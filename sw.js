@@ -1,8 +1,8 @@
 'use strict';
 const PREFIX = 'nitzanim_v1_race02_shell_';
-const CACHE = `${PREFIX}5`;
+const CACHE = `${PREFIX}6`;
 const root = new URL(self.registration.scope);
-const shell = ['index.html', 'css/tokens.css', 'css/studio-v4.css', 'css/studio-v5.css', 'js/race-v5.js', 'js/gatekeeper-v5.js', 'js/photo-studio-v5.js', 'assets/mark.svg', 'assets/nitzi-v5.svg'];
+const shell = ['index.html', 'css/tokens.css', 'css/studio-v4.css', 'css/studio-v5.css', 'js/race-v5.js', 'js/gatekeeper-v5.js', 'js/photo-studio-ux.js', 'assets/mark.svg', 'assets/nitzi-v5.svg'];
 const json = ['data/photo-challenges.json'];
 const staticURLs = new Set(shell.map(path => new URL(path, root).href));
 const jsonURLs = new Set(json.map(path => new URL(path, root).href));
