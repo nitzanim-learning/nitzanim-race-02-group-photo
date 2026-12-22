@@ -424,7 +424,7 @@ test('equal photo choices, visible safety, clear lock and completion copy, and o
   await page.locator('#unlock').click();
   await expect(page.locator('#completed-title')).toContainText('סיימתן');
   await expect(page.locator('#v5-complete')).toContainText('שמרו את האות לסוף');
-  await expect(page.locator('#next')).toHaveText('לתחנה הבאה ←');
+  await expect(page.locator('#next')).toHaveText('למפת המרוץ ←');
   await healthyAxe(page);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   if (process.env.STATION02_SCREENSHOTS) await page.locator('#finish-panel').screenshot({path:`${process.env.STATION02_SCREENSHOTS}/station02-finish-${info.project.name}.png`,animations:'disabled'});
