@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-  const STAFF_PIN = '2912'; // Event facilitation only, not authentication.
+  let validation = 0;
   const NEXT_CODE = 'NIZ-2M4';
   const PREFIX = 'nitzanim_v1_race02_';
   const $ = id => document.getElementById(id);
@@ -27,6 +27,7 @@
     $('next').hidden = false;
     $('v5-complete').hidden = !completed;
     $('album-bonus').hidden = !completed;
+    $('practice-02').hidden = !completed;
     document.querySelectorAll('.steps li').forEach((el, i) => i === 2 ? el.setAttribute('aria-current', 'step') : el.removeAttribute('aria-current'));
     if (scroll) $('finish-title').focus();
   }
@@ -40,6 +41,7 @@
   function open() {
     stop();
     if (dialog.open) return;
+    validation++;
     pin.value = '';
     $('staff-error').textContent = '';
     $('staff-intro').hidden = false;
@@ -61,9 +63,14 @@
   logo.addEventListener('contextmenu', event => event.preventDefault());
   document.addEventListener('visibilitychange', stop);
   $('staff-close').addEventListener('click', () => dialog.close());
-  $('staff-form').addEventListener('submit', event => {
+  $('staff-form').addEventListener('submit', async event => {
     event.preventDefault();
-    if (pin.value !== STAFF_PIN) { $('staff-error').textContent = 'הקוד לא נכון. בדקי ונסי שוב.'; pin.select(); return; }
+    const attempt = ++validation;
+    const input = pin.value;
+    let valid = false;
+    try { valid = await window.RaceAssist?.verifyLocalPin(input); } catch { /* Fail closed if local verification is unavailable. */ }
+    if (!dialog.open || $('staff-form').hidden || validation !== attempt || pin.value !== input) return;
+    if (!valid) { $('staff-error').textContent = 'הקוד לא נכון. בדקי ונסי שוב.'; pin.select(); return; }
     pin.value = '';
     $('staff-intro').hidden = true;
     $('staff-form').hidden = true;

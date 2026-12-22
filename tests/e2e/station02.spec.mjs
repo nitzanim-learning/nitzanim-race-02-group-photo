@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { createHash } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { readFile, mkdir } from 'node:fs/promises';
 
+const syntheticPin = '6042';
+const fixtureDigest = createHash('sha256').update(syntheticPin).digest('hex');
 const errors = new WeakMap();
 const progressWrites = new WeakMap();
 const progressURL = 'https://dqskpereaqhyyqgpgmkz.supabase.co/rest/v1/race_progress';
@@ -11,6 +14,13 @@ const photoName = 'nitzanim-team-photo.png';
 const nextStation = '/nitzanim-race-hub/';
 
 test.beforeEach(async ({page}) => {
+  await page.route('**/js/race-assist.js', async route => {
+    const response = await route.fetch({ maxRedirects: 0 });
+    const source = await response.text();
+    const body = source.replace(/(const digest = ')[a-f0-9]{64}/, `$1${fixtureDigest}`);
+    expect(response.ok() && body !== source).toBeTruthy();
+    await route.fulfill({ response, body });
+  });
   const seen = [];
   const writes = [];
   progressWrites.set(page, writes);
@@ -213,12 +223,13 @@ test('wrong and correct PIN, no false completion, denied-camera gallery fallback
   await expect(page.locator('#staff-error')).toContainText('הקוד לא נכון');
   await expect(page.locator('#pass-code')).toBeHidden();
   await healthyAxe(page);
-  await page.locator('#staff-pin').fill('2912');
+  await page.locator('#staff-pin').fill(syntheticPin);
   await page.locator('#staff-form button[type="submit"]').click();
   if (await page.locator('#staff-menu').count()) {
     await expect(page.locator('#staff-menu')).toBeVisible();
     expect(await page.evaluate(key => localStorage.getItem(key), own)).toBeNull();
     await page.locator('#staff-code').click();
+    await expect(page.locator('[data-station-practice]')).toBeHidden();
   }
   await expect(page.locator('#pass-code')).toHaveText('NIZ-2M4');
   expect(await page.evaluate(key => localStorage.getItem(key), own)).toBeNull();
@@ -359,7 +370,7 @@ test('demo is isolated, explicit facilitator release reports once, optional quiz
   await warm(page);
   test.skip(!(await page.locator('#capture-modes').count()), 'Staged before V5 activation');
   await openStaff(page);
-  await page.locator('#staff-pin').fill('2912');
+  await page.locator('#staff-pin').fill(syntheticPin);
   await page.locator('#staff-form button[type="submit"]').click();
   await expect(page.locator('#staff-menu')).toBeVisible();
   await healthyAxe(page);
@@ -374,13 +385,23 @@ test('demo is isolated, explicit facilitator release reports once, optional quiz
   expect(await page.evaluate(key => localStorage.getItem(key), own)).toBeNull();
   expect(progressWrites.get(page)).toEqual([]);
   await openStaff(page);
-  await page.locator('#staff-pin').fill('2912');
+  await page.locator('#staff-pin').fill(syntheticPin);
   await page.locator('#staff-form button[type="submit"]').click();
   await page.locator('#staff-release').click();
   await expect(page.locator('#v5-complete')).toBeVisible();
   await expect(page.locator('.secret-letter span[aria-hidden]')).toHaveText('י');
   await expect(page.locator('#album-bonus')).toBeVisible();
   await expect.poll(() => progressWrites.get(page)).toEqual([{team_name:'קבוצה',station:2}]);
+  const practice = page.locator('[data-station-practice]');
+  const timeBefore = await page.evaluate(() => localStorage.getItem('nitzanim_v1_start_time'));
+  await expect(practice).toBeVisible();
+  await practice.locator('summary').click();
+  await expect(practice).toContainText('אין צורך במצלמה');
+  await practice.locator('[data-practice-skip]').click();
+  await expect(practice).not.toHaveAttribute('open', '');
+  expect(progressWrites.get(page)).toHaveLength(1);
+  expect(await page.evaluate(() => localStorage.getItem('nitzanim_v1_start_time'))).toBe(timeBefore);
+
   await page.route('**/nitzanim-race-hub/', route => route.fulfill({body:'test destination',contentType:'text/plain'}));
   await page.locator('#next').click();
   await expect(page.locator('#trivia-dialog')).toBeVisible();
@@ -388,6 +409,25 @@ test('demo is isolated, explicit facilitator release reports once, optional quiz
   await healthyAxe(page);
   await page.locator('#trivia-skip').click();
   await expect(page).toHaveURL(new RegExp(`${nextStation}$`));
+});
+
+test('shared facilitator PIN advances one phase without completing the station', async ({page}) => {
+  await warm(page);
+  const help = page.locator('#challenge-panel .race-assist-button');
+  await help.click();
+  const dialog = page.locator('.race-assist-dialog');
+  await dialog.locator('input').fill('1111');
+  await dialog.locator('button[type=submit]').click();
+  await expect(dialog.getByRole('status')).toContainText('הקוד לא מתאים');
+  await expect(page.locator('#studio-panel')).toBeHidden();
+  await dialog.locator('input').fill(syntheticPin);
+  await dialog.locator('button[type=submit]').click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('#studio-panel')).toBeVisible();
+  await expect(page.locator('#finish-panel')).toBeHidden();
+  await expect(page.locator('[data-station-practice]')).toBeHidden();
+  expect(await page.evaluate(key => localStorage.getItem(key), own)).toBeNull();
+  expect(progressWrites.get(page)).toEqual([]);
 });
 
 test('equal photo choices, visible safety, clear lock and completion copy, and one-page print', async ({page}, info) => {
