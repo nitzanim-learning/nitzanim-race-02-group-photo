@@ -1,0 +1,32 @@
+{
+  "name": "nitzanim-race-02-group-photo",
+  "version": "4.0.0",
+  "description": "סטודיו צילום קבוצתי ליום הנערה בניצנים. ללא חשבון, ניקוד או העלאת תמונה לאתר. האתר מתוכנן לתצוגת עברית מימין לשמאל.",
+  "scripts": {
+    "test": "playwright test",
+    "lint": "html-validate index.html && stylelint css/*.css && eslint js/*.js sw.js tests scripts playwright.config.mjs && node scripts/verify-content.mjs",
+    "build": "node scripts/build.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nitzanim-learning/nitzanim-race-02-group-photo.git"
+  },
+  "keywords": [],
+  "bugs": {
+    "url": "https://github.com/nitzanim-learning/nitzanim-race-02-group-photo/issues"
+  },
+  "homepage": "https://github.com/nitzanim-learning/nitzanim-race-02-group-photo#readme",
+  "private": true,
+  "devDependencies": {
+    "@axe-core/playwright": "4.11.1",
+    "@playwright/test": "1.58.2",
+    "eslint": "9.39.5",
+    "globals": "16.5.0",
+    "html-validate": "10.6.0",
+    "stylelint": "16.26.1",
+    "svgo": "4.0.0"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
