@@ -42,6 +42,7 @@ async function warm(page) {
 }
 async function enterStudio(page) {
   await page.locator('#shuffle').click();
+  if (await page.locator('#photo-subject').count()) await page.locator('[data-subject=hands]').click();
   for (const id of ['#safety-ok', '#safety-space', '#safety-consent']) await page.locator(id).check();
   await page.locator('#start').click();
   await expect(page.locator('#studio-title')).toBeFocused();
@@ -169,6 +170,7 @@ test('camera capture, local PNG, facilitator approval and offline recovery', asy
   expect(requests).toEqual([]);
   context.off('request', record);
   await expect(page.locator('#station-reflection')).toContainText('איזו בחירה');
+  if (await page.locator('#finish-more').count()) await page.locator('#finish-more summary').click();
   await page.locator('#reflection-open').click();
   await expect(page.locator('#reflection-dialog')).toBeVisible();
   await expect(page.locator('#reflection-prompt')).toHaveText(await page.locator('#station-reflection').textContent());
@@ -256,6 +258,7 @@ test('triptych fits three portraits/landscapes in RTL, exports privately offline
   await enterStudio(page);
   const requests = [];
   context.on('request', req => { if (/^https?:/.test(req.url())) requests.push(req.url()); });
+  if (await page.locator('#capture-more:not([open])').count()) await page.locator('#capture-more summary').click();
   await page.locator('[data-photo-mode="story"]').click();
   await page.locator('#camera').click();
   await expect(page.locator('#photo-status')).toContainText('לא הצלחנו לפתוח');
@@ -306,6 +309,7 @@ test('boomerang captures three live frames, GIF plays forward and back, reduced 
   await enterStudio(page);
   const requests = [];
   context.on('request', req => { if (/^https?:/.test(req.url())) requests.push(req.url()); });
+  if (await page.locator('#capture-more:not([open])').count()) await page.locator('#capture-more summary').click();
   await page.locator('[data-photo-mode="burst"]').click();
   await page.locator('#camera').click();
   await page.locator('#capture').click();
@@ -383,4 +387,47 @@ test('demo is isolated, explicit facilitator release reports once, optional quiz
   await healthyAxe(page);
   await page.locator('#trivia-skip').click();
   await expect(page).toHaveURL(new RegExp(`${nextStation}$`));
+});
+
+test('equal photo choices, visible safety, clear lock and completion copy, and one-page print', async ({page}, info) => {
+  await warm(page);
+  test.skip(!(await page.locator('#photo-subject').count()), 'Staged before station UX activation');
+  const route = page.locator('#photo-subject button');
+  await expect(route).toHaveCount(2);
+  const sizes = await route.evaluateAll(els => els.map(e => [e.offsetWidth,e.offsetHeight]));
+  expect(Math.abs(sizes[0][0] - sizes[1][0])).toBeLessThanOrEqual(1);
+  expect(sizes.every(([w,h]) => w >= 44 && h >= 44)).toBe(true);
+  await expect(page.locator('#start')).toBeDisabled();
+  await expect(page.locator('#start-lock')).toContainText('בחרו מה מצלמות.');
+  await page.locator('#shuffle').click();
+  await route.first().click();
+  await expect(route.first()).toHaveAttribute('aria-pressed','true');
+  await expect(route.first().locator('.ux-selected')).toBeVisible();
+  await route.last().click();
+  await expect(route.first()).toHaveAttribute('aria-pressed','false');
+  await expect(route.last()).toHaveAttribute('aria-pressed','true');
+  for (const id of ['#safety-ok', '#safety-space']) await page.locator(id).check();
+  await expect(page.locator('#start')).toBeDisabled();
+  await expect(page.locator('#start-lock')).toHaveText('אשרו שכל מי שמופיעה בצילום הסכימה.');
+  if (process.env.STATION02_SCREENSHOTS) await page.locator('#challenge-panel').screenshot({path:`${process.env.STATION02_SCREENSHOTS}/station02-choices-${info.project.name}.png`,animations:'disabled'});
+  await healthyAxe(page);
+  await page.locator('#safety-consent').check();
+  await page.locator('#start').click();
+  await expect(page.locator('#subject-reminder')).toContainText('לא רואים פנים');
+  await expect(page.locator('#save-lock')).toContainText('צלמו תמונה');
+  await syntheticGallery(page);
+  await pngDownload(page);
+  await expect(page.locator('#show-facilitator')).toHaveText('הציגו למדריכה');
+  await expect(page.locator('#completion-card')).toBeHidden();
+  await expect(page.locator('#unlock-lock')).toContainText('חסר אישור מהמדריכה');
+  await page.locator('#approved').check();
+  await page.locator('#unlock').click();
+  await expect(page.locator('#completed-title')).toContainText('סיימתן');
+  await expect(page.locator('#v5-complete')).toContainText('שמרו את האות לסוף');
+  await expect(page.locator('#next')).toHaveText('לתחנה הבאה ←');
+  await healthyAxe(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  if (process.env.STATION02_SCREENSHOTS) await page.locator('#finish-panel').screenshot({path:`${process.env.STATION02_SCREENSHOTS}/station02-finish-${info.project.name}.png`,animations:'disabled'});
+  const print = await page.pdf({...(process.env.STATION02_SCREENSHOTS ? {path:`${process.env.STATION02_SCREENSHOTS}/station02-print-${info.project.name}.pdf`} : {}), preferCSSPageSize:true});
+  expect([...print.toString('latin1').matchAll(/\/Type\s*\/Page\b/g)]).toHaveLength(1);
 });
