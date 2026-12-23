@@ -18,7 +18,7 @@
     for (const stop of stops) {
       const id = stop.dataset.stop;
       let done = id === station && sessionComplete;
-      try { done ||= localStorage.getItem(keys(id)) === 'true'; }
+      try { done ||= ['true', '1'].includes(localStorage.getItem(keys(id))); }
       catch { unavailable = true; }
       if (done) count++;
       const name = `תחנה ${Number(id)}${id === station ? ' (כאן)' : ''}`;
@@ -46,7 +46,7 @@
   window.addEventListener('storage', event => {
     if (event.key === null || /^nitzanim_v1_station0[1-6]_complete$/.test(event.key)) renderMap();
   });
-  window.addEventListener('pageshow', renderMap);
+  for (const event of ['pageshow', 'race:station-complete']) window.addEventListener(event, renderMap);
   renderMap();
 
   function notify(text) {
@@ -215,8 +215,10 @@
       }
     } catch { /* The clock is optional. */ }
     const timer = $('race-timer');
-    timer.hidden = !Number.isFinite(start) || start <= 0 || start > Date.now();
-    if (timer.hidden) return;
+    const started = Number.isFinite(start) && start > 0 && start <= Date.now();
+    const allSaved = window.RaceFreeEntry?.showLocalFinish(started);
+    timer.hidden = !started || allSaved;
+    if (timer.hidden) { $('race-elapsed').textContent = ''; return; }
     const seconds = Math.floor((Date.now() - start) / 1000);
     const pad = n => String(n).padStart(2, '0');
     $('race-elapsed').textContent = [pad(Math.floor(seconds / 3600)), pad(Math.floor(seconds / 60) % 60), pad(seconds % 60)].join(':');
@@ -224,10 +226,11 @@
   welcome();
   elapsed();
   window.addEventListener('race:registration', () => { welcome(); elapsed(); });
+  for (const event of ['race:station-complete', 'pageshow']) window.addEventListener(event, elapsed);
   setInterval(() => { if (!document.hidden) elapsed(); }, 1000);
   window.addEventListener('storage', event => {
     if (event.key === 'nitzanim_v1_team_name' || event.key === null) welcome();
-    if (['nitzanim_v1_start_time','nitzanim_v1_hub_registered_team'].includes(event.key) || event.key === null) elapsed();
+    if (event.key === null || /^nitzanim_v1_(team_name|start_time|hub_registered_team|station0[1-6]_complete)$/.test(event.key)) elapsed();
   });
 
   const splash = $('station-splash');
