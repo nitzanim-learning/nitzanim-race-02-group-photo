@@ -111,6 +111,7 @@
   };
   function updateSubject() {
     for (const button of subjects) button.setAttribute('aria-pressed', String(button.dataset.subject === subject));
+    $('objects-frame-tip').hidden = subject !== 'hands';
     $('subject-reminder').textContent = subject === 'hands'
       ? 'נבחר: ידיים או חפצים. בדקו שלא רואים פנים או פרטים מזהים, גם בתמונה מהגלריה.'
       : 'נבחר: פנים. הכניסו לפריים רק מי שהסכימה להופיע, גם בתמונה מהגלריה.';

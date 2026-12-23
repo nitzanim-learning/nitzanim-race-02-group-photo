@@ -164,6 +164,12 @@ test('camera capture, local PNG, facilitator approval and offline recovery', asy
   const record = request => { if (/^https?:/.test(request.url())) requests.push(request.url()); };
   context.on('request', record);
   await expect(page.locator('#team-name')).toHaveText('צוות בדיקה');
+  const frameTip = page.locator('#objects-frame-tip');
+  await expect(frameTip).toBeVisible();
+  await frameTip.locator('summary').click();
+  await expect(frameTip).toContainText('השאירו פינה פנויה');
+  if (process.env.STATION02_SCREENSHOTS) await frameTip.screenshot({path:`/downloads/station02-framing-${info.project.name}.png`});
+  await frameTip.locator('summary').click();
   await expect(page.locator('#photo-privacy-review')).toBeHidden();
   await page.locator('#camera').click();
   await expect(page.locator('#capture')).toBeEnabled();
