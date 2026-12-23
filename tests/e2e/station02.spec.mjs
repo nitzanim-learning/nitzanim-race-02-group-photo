@@ -164,10 +164,13 @@ test('camera capture, local PNG, facilitator approval and offline recovery', asy
   const record = request => { if (/^https?:/.test(request.url())) requests.push(request.url()); };
   context.on('request', record);
   await expect(page.locator('#team-name')).toHaveText('צוות בדיקה');
+  await expect(page.locator('#photo-privacy-review')).toBeHidden();
   await page.locator('#camera').click();
   await expect(page.locator('#capture')).toBeEnabled();
   await page.locator('#capture').click();
   await expect(page.locator('#preview')).toBeVisible();
+  await expect(page.locator('#photo-privacy-review')).toContainText('השתקפויות');
+  if (process.env.STATION02_SCREENSHOTS) await page.locator('.artboard').screenshot({path:`/downloads/station02-privacy-${info.project.name}.png`});
   expect(await page.evaluate(() => ({audio: window.cameraConstraint.audio, track: window.mockTrack.readyState}))).toEqual({audio: false, track: 'ended'});
   await expect(page.locator('#frames button')).toHaveCount(3);
   await page.locator('#frames button').nth(2).click();
