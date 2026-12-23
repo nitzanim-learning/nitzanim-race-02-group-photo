@@ -122,6 +122,30 @@ async function syntheticGallery(page) {
   await expect(page.locator('#preview')).toBeVisible();
 }
 
+test('optional framing lab compares two crops with no camera or progress', async ({ page, context }) => {
+  await warm(page);
+  await context.setOffline(true);
+  await page.reload();
+  const lab = page.locator('#frame-lab');
+  await expect(lab).not.toHaveAttribute('open', '');
+  await expect(page.locator('#start')).toBeDisabled();
+  await lab.locator('summary').click();
+  const crop = lab.locator('#frame-lab-scene');
+  await expect(crop).toHaveAttribute('viewBox', '0 0 320 180');
+  await lab.getByRole('button',{name:'תקריב'}).press('Enter');
+  await expect(crop).toHaveAttribute('viewBox', '106 42 128 72');
+  await lab.getByRole('button',{name:'בדקו את הבחירה'}).click();
+  await expect(lab.getByRole('status')).toContainText('כמעט לא רואים מי');
+  await lab.getByRole('button',{name:'החלון הירוק בדגם'}).click();
+  await expect(lab.getByRole('status')).toBeEmpty();
+  await lab.getByRole('button',{name:'בדקו את הבחירה'}).click();
+  await expect(lab.getByRole('status')).toContainText('תופס מקום במרכז');
+  await expect(page.locator('#live-camera')).toBeHidden();
+  await expect(page.locator('#start')).toBeDisabled();
+  expect(progressWrites.get(page)).toEqual([]);
+  await healthyAxe(page);
+});
+
 test('after six local completions show the standings link instead of a ticking clock', async ({ page, context }) => {
   const observedPosts = [];
   context.on('request', request => { if (request.method() === 'POST') observedPosts.push(request.url()); });
