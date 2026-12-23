@@ -298,6 +298,17 @@ test('triptych fits three portraits/landscapes in RTL, exports privately offline
   expect(rgb).toEqual([[224,64,64],[84,165,101],[69,97,191]]);
   const order = page.locator('#story-order');
   await order.locator('summary').click();
+  await page.evaluate(() => {
+    window.framesRendered = [];
+    const original = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function(text,...args) {
+      if (this.canvas.id === 'preview' && /^[1-3]\. /.test(text)) window.framesRendered.push(text);
+      return original.call(this,text,...args);
+    };
+  });
+  await page.locator('#story-caption-a').fill('רעיון');
+  await page.locator('#story-caption-b').fill('ניסיון');
+  await page.locator('#story-caption-c').fill('שותפות');
   await page.locator('[data-story-swap="0"]').click();
   await expect(page.locator('#photo-status')).toContainText('החליפו מקום');
   await page.locator('[data-story-swap="1"]').focus();
@@ -305,6 +316,11 @@ test('triptych fits three portraits/landscapes in RTL, exports privately offline
   await expect(page.locator('#story-count')).toContainText('3 מתוך 3');
   const edited = await page.locator('#preview').evaluate(card => [864,540,200].map(x => [...card.getContext('2d').getImageData(x,225,1,1).data].slice(0,3)));
   expect(edited).toEqual([[84,165,101],[69,97,191],[224,64,64]]);
+  await expect(page.locator('#story-caption-a')).toHaveValue('ניסיון');
+  await expect(page.locator('#story-caption-b')).toHaveValue('שותפות');
+  await expect(page.locator('#story-caption-c')).toHaveValue('רעיון');
+  expect(await page.evaluate(()=>window.framesRendered.slice(-3))).toEqual(['1. ניסיון','2. שותפות','3. רעיון']);
+  expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain('שותפות');
   if (process.env.CAPTURE_ORDER) {
     await order.evaluate(n=>n.scrollIntoView({block:'center'}));
     await page.screenshot({path:`/downloads/photo-story-order-${info.project.name}.png`,animations:'disabled'});
