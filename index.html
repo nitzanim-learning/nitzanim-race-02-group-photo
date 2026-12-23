@@ -106,6 +106,8 @@ body{background-image:radial-gradient(#ffffff10 1px,transparent 1px)}
 .staff-tip strong{display:block;color:var(--gold)}
 .staff-tip small{font-size:inherit}
 #challenge-panel .note,#studio-panel .note,#finish-panel .note,.field-fallback,.privacy{font-size:16px}
+#preview[hidden] + #photo-privacy-review{display:none}
+#photo-privacy-review{margin:.7rem;padding:.75rem;border-inline-start:3px solid currentColor;text-align:start}
 #challenge-panel .field-fallback,#studio-panel .note,#studio-panel .field-fallback,#finish-panel .note,#finish-panel .field-fallback{color:var(--text-primary)}
 #challenge-copy .field-fallback{color:var(--ink)}
 .ux-lock{margin:6px 0 9px;font-size:16px;font-weight:750;color:var(--text-primary)}
@@ -430,7 +432,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <div class="studio"><div class="artboard"><div class="blank" id="blank"><div><span aria-hidden="true">✷</span><strong>הפריים שלכן יופיע פה</strong><p>אפשר לצלם או לבחור תמונה</p></div></div><div class="camera-live" id="live-camera" hidden>
 <div class="camera-view" id="camera-view"><video id="camera-video" muted playsinline title="תצוגה מקדימה מהמצלמה"></video><div class="camera-grid" aria-hidden="true"></div><div class="camera-count" id="camera-count" aria-hidden="true" hidden></div><div class="camera-flash" id="camera-flash" aria-hidden="true" hidden></div></div>
 <div class="actions"><button class="btn" id="capture" type="button" aria-describedby="capture-lock" disabled>צלמו (ספירה של 3 שניות)</button><button class="btn secondary" id="stop-camera" type="button">סגרו מצלמה</button></div><p class="ux-lock" id="capture-lock">ממתינות להרשאת מצלמה.</p>
-</div><canvas id="preview" class="preview" role="img" aria-label="תצוגה מקדימה של הכרטיס המעוצב" width="1" height="1" hidden></canvas></div>
+</div><canvas id="preview" class="preview" role="img" aria-label="תצוגה מקדימה של הכרטיס המעוצב" width="1" height="1" hidden></canvas><p class="note" id="photo-privacy-review"><strong>לפני שמציגות או מורידות:</strong> הסתכלו גם על הרקע ועל השתקפויות. רואות תג שם, פרט מזהה או מישהי שלא הסכימה להצטלם? צלמו מחדש או בחרו תמונה אחרת. אם בחרתן ידיים או חפצים, ודאו שאין גם פנים בפריים.</p></div>
 <div class="tools">
 <div class="story-control" id="story-control" hidden><p class="note" id="story-count"></p><button type="button" class="pill" id="story-undo" aria-describedby="story-lock" disabled>הסירו את התמונה האחרונה</button><p class="ux-lock" id="story-lock"></p></div>
 <p class="team-on-card" id="team-on-card" hidden>שם הצוות על הכרטיס: <bdi id="team-name" dir="auto"></bdi></p>
