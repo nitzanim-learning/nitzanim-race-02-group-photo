@@ -99,6 +99,27 @@
     storyCaptions[Number(input.dataset.storyCaption)] = input.value.slice(0,20);
     edit();
   });
+  const lab = $('frame-lab');
+  const labViews = [...lab.querySelectorAll('[data-frame-view]')];
+  const labBriefs = [...lab.querySelectorAll('[data-frame-brief]')];
+  let labView = 'wide', labBrief = 'team';
+  function presentFrameLab() {
+    const wide = labView === 'wide';
+    $('frame-lab-scene').setAttribute('viewBox', wide ? '0 0 320 180' : '106 42 128 72');
+    $('frame-lab-desc').textContent = wide ? 'פריים רחב: שלוש ידיים מקרבות חלקים לדגם חללית שעל שולחן.' : 'תקריב: רואים את החלון הירוק במרכז דגם החללית. רוב השולחן והידיים מחוץ לפריים.';
+    $('frame-lab-caption').textContent = wide ? 'רחב: רואים את הידיים ואת השולחן.' : 'תקריב: החלון הירוק בולט. כמעט לא רואים את הצוות.';
+    for (const control of labViews) control.setAttribute('aria-pressed', String(control.dataset.frameView === labView));
+    for (const control of labBriefs) control.setAttribute('aria-pressed', String(control.dataset.frameBrief === labBrief));
+    $('frame-lab-feedback').textContent = '';
+  }
+  for (const control of labViews) control.addEventListener('click', () => { labView = control.dataset.frameView; presentFrameLab(); });
+  for (const control of labBriefs) control.addEventListener('click', () => { labBrief = control.dataset.frameBrief; presentFrameLab(); });
+  $('frame-lab-review').addEventListener('click', () => {
+    const message = labBrief === 'team'
+      ? (labView === 'wide' ? 'הפריים מראה מי משתתפות: רואים שלוש ידיים עובדות סביב הדגם. מה הייתן משאירות מחוץ לפריים שלכן?' : 'בתקריב רואים את הדגם, אבל כמעט לא רואים מי עזרה לבנות אותו. השוו עם הפריים הרחב.')
+      : (labView === 'close' ? 'החלון הירוק תופס מקום במרכז ונראה בבירור. מה ייכנס לתקריב שלכן?' : 'החלון נמצא במרכז, אבל יש הרבה פרטים סביבו. עברו לתקריב והשוו מה רואים ראשון.');
+    $('frame-lab-feedback').textContent = message;
+  });
   const video = $('camera-video');
   let cameraRequest = 0, cameraOpen = false, stream = null;
   viewTeam();
