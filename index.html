@@ -122,6 +122,13 @@ body{background-image:radial-gradient(#ffffff10 1px,transparent 1px)}
 #studio-panel .pickers{margin:8px 0}
 #studio-panel #camera-fallback[open]{margin-bottom:13px}
 #studio-panel #photo-status{margin-top:0}
+.frame-lab-layout{display:grid;gap:1rem;align-items:start}
+.frame-lab-figure{margin:0;min-width:0}
+.frame-lab-figure svg{display:block;width:100%;aspect-ratio:16/9;border:1px solid currentColor;border-radius:.6rem;background:#928bc9}
+.frame-lab-figure figcaption{margin-block-start:.45rem;font-size:.89rem}
+.frame-lab button[aria-pressed="true"]{border-color:#ffd950;background:#f4dd87;color:#1f1d27}
+.frame-lab button:focus-visible{outline:2px solid #ffd950;outline-offset:2px}
+@media(min-width:750px){.frame-lab-layout{grid-template-columns:1fr 1fr}}
 #story-captions{min-width:0;margin-block-start:0.75rem}
 #story-captions label{display:block;margin-block-start:0.55rem}
 #story-captions input{box-sizing:border-box;width:100%;min-width:0}
@@ -427,6 +434,25 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 <button type="button" class="btn secondary" data-subject="faces" aria-pressed="false">מצלמות פנים<span class="ux-selected" aria-hidden="true">✓ נבחר</span></button>
 <button type="button" class="btn secondary" data-subject="hands" aria-pressed="false">מצלמות ידיים או חפצים<span class="ux-selected" aria-hidden="true">✓ נבחר</span></button>
 </div></fieldset>
+<details class="field-fallback frame-lab" id="frame-lab"><summary>מעבדת פריים (רשות): קרוב או רחב?</summary>
+  <p>זה אותו איור בשתי מסגרות. הזיזו את הפריים וראו מה מספר כל צילום. אין צורך במצלמה. אם שעון המרוץ פועל, הוא ממשיך לספור גם כאן.</p>
+  <div class="frame-lab-layout">
+    <figure class="frame-lab-figure"><svg id="frame-lab-scene" viewBox="0 0 320 180" role="img" aria-labelledby="frame-lab-title frame-lab-desc">
+      <title id="frame-lab-title">צוות בונה דגם חללית</title><desc id="frame-lab-desc">פריים רחב: שלוש ידיים מקרבות חלקים לדגם חללית שעל שולחן.</desc>
+      <rect width="320" height="180" fill="#928bc9"/><path d="M0 25h320M0 155h320M25 0v180M298 0v180" stroke="#746aad" stroke-width="2"/>
+      <g fill="#ffeabb" stroke="#211d31" stroke-width="3"><path d="M13 35 75 29l34 65-10 15-17-3-20-26L17 82Z"/><path d="m320 44-59 1-40 55 14 17 21-19 14-19 50 5Z"/><path d="m144 180 9-41 12-18 18 2 7 14-15 21-3 22Z"/></g>
+      <path d="M38 136h74v24H38z" fill="#e6efff" stroke="#211d31" stroke-width="2" transform="rotate(-7 75 148)"/><path d="M252 118h41v38h-41z" fill="#f0aab5" stroke="#211d31" stroke-width="2" transform="rotate(8 272 137)"/>
+      <path d="m117 96 35-44h39l38 44-26 8-16-7h-31l-15 7Z" fill="#f8fafc" stroke="#211d31" stroke-width="4"/><path d="m163 71 14-9 15 9-6 16h-17z" fill="#69ddac" stroke="#211d31" stroke-width="3"/><path d="m152 106 18 18 20-18Z" fill="#ffcd59" stroke="#211d31" stroke-width="3"/>
+      <g fill="#ffd35b" stroke="#211d31" stroke-width="2"><circle cx="97" cy="110" r="6"/><circle cx="222" cy="110" r="6"/><circle cx="160" cy="130" r="6"/></g>
+    </svg><figcaption id="frame-lab-caption">רחב: רואים את הידיים ואת השולחן.</figcaption></figure>
+    <div>
+      <fieldset><legend>החליפו מסגרת</legend><div class="pills"><button class="pill" type="button" data-frame-view="wide" aria-pressed="true">פריים רחב</button><button class="pill" type="button" data-frame-view="close" aria-pressed="false">תקריב</button></div></fieldset>
+      <fieldset><legend>מה תרצו שהקהל ישים לב אליו?</legend><div class="pills"><button class="pill" type="button" data-frame-brief="team" aria-pressed="true">כולן עובדות יחד</button><button class="pill" type="button" data-frame-brief="detail" aria-pressed="false">החלון הירוק בדגם</button></div></fieldset>
+      <button class="btn secondary" type="button" id="frame-lab-review">בדקו את הבחירה</button>
+      <p id="frame-lab-feedback" class="note" role="status"></p>
+    </div>
+  </div>
+</details>
 <div class="safety"><h3>3. סמנו שלוש בדיקות לפני הצילום</h3><label class="check"><input id="safety-ok" type="checkbox"> לא מטפסות, לא עומדות על כתפיים ולא מרימות חברות.</label><label class="check"><input id="safety-space" type="checkbox"> בחרנו משטח ישר ופנוי, עם מרווח תנועה.</label><label class="check"><input id="safety-consent" type="checkbox"> כל מי שמופיעה בצילום הסכימה, גם אם רואים רק ידיים. פועלות לפי הנחיות המדריכה.</label><p>מי שלא רוצה להופיע יכולה לצלם או לעזור מחוץ לפריים. במסלול ידיים או חפצים, השאירו פנים ופרטים מזהים מחוץ לתמונה.</p></div>
 <button id="start" class="btn" type="button" aria-describedby="start-lock" disabled>לצילום <i aria-hidden="true">←</i></button>
 <p class="ux-lock" id="start-lock" role="status">בחרו אתגר ומה מצלמות וסמנו את שלוש בדיקות הבטיחות.</p>
