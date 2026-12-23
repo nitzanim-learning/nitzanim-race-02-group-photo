@@ -371,6 +371,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   }
   dialog > .race-return-map { margin-block-start: .6rem; }
   @media print { .race-return-map { display: none; } }
+  .race-clock-finish { margin-block: .35rem .65rem; padding: .45rem .7rem; border: 1px solid currentColor; border-radius: .65rem; max-inline-size: 37rem; font-size: .88rem; }
+  .race-clock-finish a { color: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: .13em; }
+  .race-clock-finish[hidden], #race-timer[hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -397,7 +400,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 </section>
 
 <div class="v5-splash" id="station-splash" hidden><button type="button" id="splash-skip" aria-label="דלגו על פתיחת התחנה"><img src="assets/nitzi-v5.svg" width="92" height="92" alt=""><span>02 / קליק קבוצתי</span></button></div>
-<div id="race-timer" class="race-timer" hidden>זמן המרוץ <bdi id="race-elapsed" dir="ltr"></bdi></div>
+<div id="race-timer" role="timer" class="race-timer" hidden>זמן המרוץ <bdi id="race-elapsed" dir="ltr"></bdi></div>
+<p class="race-clock-finish" id="race-local-finish" hidden><span id="race-local-finish-status" role="status"></span> <a href="https://nitzanim-learning.github.io/nitzanim-race-hub/scoreboard.html">לוח התוצאות</a></p>
 <section class="hero" aria-labelledby="hero-title">
 <div><span class="ribbon">✷ סטודיו שטח לצילום</span><h1 id="hero-title">קליק קבוצתי</h1><p class="desc">צלמו תמונה קבוצתית והפכו אותה לשער מגזין.</p><a class="btn dark" data-button href="#challenge-title">לבחירת אתגר צילום</a><details class="field-fallback"><summary>עוד על התחנה</summary><div class="v5-welcome"><img src="assets/nitzi-v5.svg" width="38" height="38" alt=""><p id="v5-greeting" dir="auto">ניצי: ברוכות הבאות לקליק הקבוצתי!</p></div><aside class="value-callout" aria-label="ערך ניצנים"><strong id="station-value"></strong><p id="station-value-statement"></p></aside></details></div>
 <svg class="art" viewBox="0 0 410 278" aria-hidden="true"><defs><pattern id="dots" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.2" fill="#23212a" opacity=".29"/></pattern></defs><path d="M38 48 369 14 390 219 61 256z" fill="#ffc2d3" stroke="#23212a" stroke-width="2"/><path d="M50 44 385 14 403 225 75 259z" fill="url(#dots)"/><g transform="translate(110 29) rotate(7 110 108)"><rect x="4" y="6" width="237" height="218" rx="4" fill="#23212a"/><rect width="237" height="218" rx="4" fill="#fffaf0" stroke="#23212a" stroke-width="2"/><rect x="13" y="14" width="211" height="155" fill="#cbc4ff" stroke="#23212a" stroke-width="2"/><path d="M14 143Q86 129 118 138t105-4v34H14z" fill="#c9e8cc"/><g stroke="#23212a" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"><path fill="#ffc2d3" d="M42 154q4-32 22-43l-6-28 13-8 15 38q17 10 22 41z"/><path fill="#ffcf55" d="M88 155q9-28 23-36l6-34 14 1 1 32q18 9 29 37z"/><path fill="#c9e8cc" d="M147 155q6-24 25-34l15-35 13 5-8 35q11 12 14 29z"/><circle fill="#fffaf0" cx="73" cy="103" r="15"/><circle fill="#fffaf0" cx="124" cy="102" r="17"/><circle fill="#fffaf0" cx="180" cy="109" r="14"/><path fill="none" d="M65 103q7 8 14 0m38 0q7 8 14 0m43 8q6 8 12 0"/></g><path d="m161 58 4 8 8 4-8 3-4 9-4-9-9-3 9-4zm-64-16 4 10 10 4-10 3-4 10-4-10-10-3 10-4z" fill="#fffaf0" stroke="#23212a" stroke-width="1.5"/><g fill="#23212a"><path d="M14 191h87v4H14zm0 8h57v3H14z"/><path d="M172 189h2v14h-2zm6 0h4v14h-4zm8 0h2v14h-2zm6 0h5v14h-5zm9 0h2v14h-2zm6 0h5v14h-5zm9 0h2v14h-2z"/></g></g><path d="m166 23 111-10 4 25-113 13z" fill="#ffcf55" fill-opacity=".86" stroke="#23212a" stroke-width="1.5"/><path d="m51 123 9 21 23 6-19 13 1 23-19-13-22 8 6-22-14-19 23-2z" fill="#ffcf55" stroke="#23212a" stroke-width="2.2"/><path d="m345 191 17-21 1 20 20-6-23 30 1-19z" fill="#ffcf55" stroke="#23212a" stroke-width="2"/></svg>
