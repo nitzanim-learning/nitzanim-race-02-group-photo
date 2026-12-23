@@ -92,7 +92,13 @@
   const storyLabels = ['התחלה', 'שינוי', 'סיום'];
   let mode = state.read('photo_mode', 'still');
   if (!shotModes.includes(mode)) mode = 'still';
-  let story = [], burst = [], gif = null, gifURL = null, capturing = false, lastPNG = null;
+  let story = [], storyCaptions = [], burst = [], gif = null, gifURL = null, capturing = false, lastPNG = null;
+  const storyCaptionInputs = [...document.querySelectorAll('[data-story-caption]')];
+  for (const input of storyCaptionInputs) input.addEventListener('input', () => {
+    if (mode !== 'story' || story.length !== 3) return;
+    storyCaptions[Number(input.dataset.storyCaption)] = input.value.slice(0,20);
+    edit();
+  });
   const video = $('camera-video');
   let cameraRequest = 0, cameraOpen = false, stream = null;
   viewTeam();
@@ -306,6 +312,10 @@
     $('story-undo').disabled = cameraOpen || !story.length;
     const order = $('story-order');
     if (order) order.hidden = mode !== 'story' || story.length !== 3 || cameraOpen;
+    for (const input of storyCaptionInputs) {
+      const caption = storyCaptions[Number(input.dataset.storyCaption)] || '';
+      if (input.value !== caption) input.value = caption;
+    }
     $('story-lock').textContent = cameraOpen ? 'סגרו את המצלמה.' : !story.length ? 'עוד אין תמונה להסרה.' : '';
   }
   function photoView() {
@@ -365,7 +375,7 @@
   function installPhoto(raster, fromBurst = false) {
     if (mode === 'story') {
       if (story.length >= 3) return;
-      story.push(raster);
+      story.push(raster); storyCaptions.push('');
     }
     if (mode === 'burst' && !fromBurst) burst = [];
     image = mode === 'story' ? story[0] : raster;
@@ -510,7 +520,7 @@
       ++renderId;
       stopCamera();
       mode = target; state.write('photo_mode', mode);
-      image = null; story = []; burst = []; cardFile = null; cachedPhoto = undefined;
+      image = null; story = []; storyCaptions = []; burst = []; cardFile = null; cachedPhoto = undefined;
       if (exportURL) URL.revokeObjectURL(exportURL);
       exportURL = null;
       $('export-link').removeAttribute('href');
@@ -525,6 +535,7 @@
       const first = Number(button.dataset.storySwap);
       if (first !== 0 && first !== 1) return;
       [story[first], story[first + 1]] = [story[first + 1], story[first]];
+      [storyCaptions[first], storyCaptions[first + 1]] = [storyCaptions[first + 1], storyCaptions[first]];
       image = story[0]; cachedPhoto = undefined;
       edit();
       status(`התמונות ״${storyLabels[first]}״ ו״${storyLabels[first + 1]}״ החליפו מקום. בדקו את הסדר החדש בכרטיס.`);
@@ -532,7 +543,7 @@
   }
   $('story-undo').addEventListener('click', () => {
     ++loadId; ++renderId;
-    story.pop(); image = story[0] || null;
+    story.pop(); storyCaptions.pop(); image = story[0] || null;
     cardFile = null;
     resetGIF();
     if (exportURL) URL.revokeObjectURL(exportURL);
@@ -600,7 +611,8 @@
         if (sequence[i]) ctx.drawImage(photoLayer(panelW,h-38,sequence[i]),x,py);
         ctx.font = '700 23px Heebo, Arial, sans-serif'; ctx.fillStyle = ink;
         ctx.textAlign = 'center'; ctx.direction = 'rtl';
-        ctx.fillText(`${i+1}. ${storyLabels[i]}`,x+panelW/2,py+h-18,panelW-10);
+        const caption = (storyCaptions[i] || '').trim();
+        ctx.fillText(`${i+1}. ${caption || storyLabels[i]}`,x+panelW/2,py+h-18,panelW-10);
       }
     } else ctx.drawImage(photoLayer(w,h,source),px,py);
     for (const [i,[x,y]] of Object.entries(stamps)) drawBadge(ctx,Number(i),px+w*x,py+h*y,Math.max(30,Math.min(100,Math.min(w,h)*.20)));
