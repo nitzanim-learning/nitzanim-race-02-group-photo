@@ -304,6 +304,8 @@
       ? '3 מתוך 3: הסיפור מוכן לעריכה.'
       : `${story.length} מתוך 3. התמונה הבאה: ${storyLabels[story.length] || ''}.`;
     $('story-undo').disabled = cameraOpen || !story.length;
+    const order = $('story-order');
+    if (order) order.hidden = mode !== 'story' || story.length !== 3 || cameraOpen;
     $('story-lock').textContent = cameraOpen ? 'סגרו את המצלמה.' : !story.length ? 'עוד אין תמונה להסרה.' : '';
   }
   function photoView() {
@@ -515,6 +517,17 @@
       resetGIF();
       photoView();
       status(modeNotes[mode]);
+    });
+  }
+  for (const button of document.querySelectorAll('[data-story-swap]')) {
+    button.addEventListener('click', () => {
+      if (mode !== 'story' || story.length !== 3 || cameraOpen) return;
+      const first = Number(button.dataset.storySwap);
+      if (first !== 0 && first !== 1) return;
+      [story[first], story[first + 1]] = [story[first + 1], story[first]];
+      image = story[0]; cachedPhoto = undefined;
+      edit();
+      status(`התמונות ״${storyLabels[first]}״ ו״${storyLabels[first + 1]}״ החליפו מקום. בדקו את הסדר החדש בכרטיס.`);
     });
   }
   $('story-undo').addEventListener('click', () => {

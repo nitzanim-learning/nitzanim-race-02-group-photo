@@ -296,6 +296,19 @@ test('triptych fits three portraits/landscapes in RTL, exports privately offline
   await expect(page.locator('#story-count')).toContainText('3 מתוך 3');
   const rgb = await page.locator('#preview').evaluate(card => [864,540,200].map(x => [...card.getContext('2d').getImageData(x,225,1,1).data].slice(0,3)));
   expect(rgb).toEqual([[224,64,64],[84,165,101],[69,97,191]]);
+  const order = page.locator('#story-order');
+  await order.locator('summary').click();
+  await page.locator('[data-story-swap="0"]').click();
+  await expect(page.locator('#photo-status')).toContainText('החליפו מקום');
+  await page.locator('[data-story-swap="1"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#story-count')).toContainText('3 מתוך 3');
+  const edited = await page.locator('#preview').evaluate(card => [864,540,200].map(x => [...card.getContext('2d').getImageData(x,225,1,1).data].slice(0,3)));
+  expect(edited).toEqual([[84,165,101],[69,97,191],[224,64,64]]);
+  if (process.env.CAPTURE_ORDER) {
+    await order.evaluate(n=>n.scrollIntoView({block:'center'}));
+    await page.screenshot({path:`/downloads/photo-story-order-${info.project.name}.png`,animations:'disabled'});
+  }
   await page.locator('#frames button').nth(1).click();
   await page.locator('#stickers button').first().click();
   await page.locator('#caption').fill('מסע בשלוש תמונות');
