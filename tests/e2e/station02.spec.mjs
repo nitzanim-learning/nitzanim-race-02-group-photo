@@ -72,6 +72,7 @@ async function pngDownload(page) {
   expect(chunks).toContain('IDAT');
   expect(chunks).not.toContain('eXIf');
   expect(file.includes('original-photo-private-marker')).toBe(false);
+  return file;
 }
 async function openStaff(page) {
   await page.locator('#brand').focus();
@@ -398,6 +399,25 @@ test('triptych fits three portraits/landscapes in RTL, exports privately offline
   await page.locator('#frames button').nth(1).click();
   await page.locator('#stickers button').first().click();
   await page.locator('#caption').fill('מסע בשלוש תמונות');
+  const preview = page.locator('#preview');
+  const audience = page.locator('#story-audience');
+  const png64 = () => preview.evaluate(card=>card.toDataURL('image/png').split(',')[1]);
+  const captioned = await png64();
+  const paintedCount = await page.evaluate(()=>window.framesRendered.length);
+  await audience.getByRole('button',{name:'הסתירו כיתובים בתצוגה'}).press('Enter');
+  await expect(audience.getByRole('status')).toContainText('מוצגות התמונות בלבד');
+  await expect(preview).toHaveAccessibleName('תצוגה של שלוש התמונות בלי הכיתובים');
+  expect(await page.evaluate(()=>window.framesRendered.length)).toBe(paintedCount);
+  expect(await png64()).not.toBe(captioned);
+  await page.locator('#story-caption-c').fill('רעיון משותף');
+  await expect(preview).toHaveAccessibleName('תצוגה של שלוש התמונות בלי הכיתובים');
+  expect(await page.evaluate(()=>window.framesRendered.length)).toBe(paintedCount);
+  if(process.env.CAPTURE_VIEWER){
+    await audience.getByRole('button',{name:'גלו כיתובים בתצוגה'}).evaluate(n=>n.focus({preventScroll:true}));
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await preview.evaluate(n=>window.scrollTo({top:window.scrollY+n.getBoundingClientRect().top-26,behavior:'instant'}));
+    await page.screenshot({path:`/downloads/photo-viewer-${info.project.name}.png`,animations:'disabled'});
+  }
   await healthyAxe(page);
   const readSaved = () => page.evaluate(() => new Promise((resolve,reject) => {
     const open = indexedDB.open('nitzanim_v5_journey',1);
@@ -409,7 +429,24 @@ test('triptych fits three portraits/landscapes in RTL, exports privately offline
       request.onsuccess = () => { db.close(); resolve(request.result ? {team: request.result.team, type: request.result.blob.type} : null); };
     };
   }));
-  await pngDownload(page);
+  const downloaded = await pngDownload(page);
+  await audience.getByRole('button',{name:'גלו כיתובים בתצוגה'}).click();
+  await expect(audience.getByRole('status')).toContainText('הכיתובים מוצגים שוב');
+  expect(await page.evaluate(()=>window.framesRendered.slice(-3))).toEqual(['1. ניסיון','2. שותפות','3. רעיון משותף']);
+  const decoded = await preview.evaluate(async (card, png) => {
+    const bytes = Uint8Array.from(atob(png), ch => ch.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], {type:'image/png'}));
+    const output = document.createElement('canvas');
+    output.width = bitmap.width;
+    output.height = bitmap.height;
+    const ctx = output.getContext('2d');
+    ctx.drawImage(bitmap,0,0);
+    bitmap.close();
+    const expected = card.getContext('2d').getImageData(0,0,card.width,card.height).data;
+    const got = ctx.getImageData(0,0,output.width,output.height).data;
+    return {sameSize:card.width === output.width && card.height === output.height, differences:got.reduce((n,v,i)=>n+(v!==expected[i]),0)};
+  }, downloaded.toString('base64'));
+  expect(decoded).toEqual({sameSize:true,differences:0});
   expect(await readSaved()).toBeNull();
   await page.locator('#journey-save').click();
   await expect(page.locator('#journey-status')).toContainText('נשמר');

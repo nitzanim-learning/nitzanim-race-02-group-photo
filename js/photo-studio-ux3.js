@@ -94,6 +94,8 @@
   if (!shotModes.includes(mode)) mode = 'still';
   let story = [], storyCaptions = [], burst = [], gif = null, gifURL = null, capturing = false, lastPNG = null;
   const storyCaptionInputs = [...document.querySelectorAll('[data-story-caption]')];
+  const audience = $('story-audience'), audienceToggle = $('story-audience-toggle'), audienceState = $('story-audience-state');
+  let audiencePreview = false;
   for (const input of storyCaptionInputs) input.addEventListener('input', () => {
     if (mode !== 'story' || story.length !== 3) return;
     storyCaptions[Number(input.dataset.storyCaption)] = input.value.slice(0,20);
@@ -332,7 +334,10 @@
       : `${story.length} מתוך 3. התמונה הבאה: ${storyLabels[story.length] || ''}.`;
     $('story-undo').disabled = cameraOpen || !story.length;
     const order = $('story-order');
-    if (order) order.hidden = mode !== 'story' || story.length !== 3 || cameraOpen;
+    const storyReady = mode === 'story' && story.length === 3 && !cameraOpen;
+    if (order) order.hidden = !storyReady;
+    audience.hidden = !storyReady;
+    if (!storyReady) { audiencePreview = false; syncAudience(); }
     for (const input of storyCaptionInputs) {
       const caption = storyCaptions[Number(input.dataset.storyCaption)] || '';
       if (input.value !== caption) input.value = caption;
@@ -603,7 +608,19 @@
     if (i===4) {ctx.lineWidth=4;ctx.lineCap='round';ctx.stroke(new Path2D(deco));}
     ctx.restore();
   }
-  function paintCard(target, source, sequence = null) {
+  function syncAudience() {
+    audienceToggle.textContent = audiencePreview ? 'גלו כיתובים בתצוגה' : 'הסתירו כיתובים בתצוגה';
+    canvas.setAttribute('aria-label', audiencePreview ? 'תצוגה של שלוש התמונות בלי הכיתובים' : 'תצוגה מקדימה של הכרטיס המעוצב');
+    if (audience.hidden) audienceState.textContent = '';
+  }
+  audienceToggle.addEventListener('click', () => {
+    if (audience.hidden || !image) return;
+    audiencePreview = !audiencePreview;
+    syncAudience();
+    paintCard(canvas, image, story, !audiencePreview);
+    audienceState.textContent = audiencePreview ? 'מוצגות התמונות בלבד, בלי הכיתובים שמתחתיהן.' : 'הכיתובים מוצגים שוב. מה הם הוסיפו למה שכבר ראיתן?';
+  });
+  function paintCard(target, source, sequence = null, includeStoryCaptions = true) {
     const trip = !!sequence;
     const horizontal = source.width/source.height;
     const scale = Math.min(1060/horizontal,1040);
@@ -633,7 +650,7 @@
         ctx.font = '700 23px Heebo, Arial, sans-serif'; ctx.fillStyle = ink;
         ctx.textAlign = 'center'; ctx.direction = 'rtl';
         const caption = (storyCaptions[i] || '').trim();
-        ctx.fillText(`${i+1}. ${caption || storyLabels[i]}`,x+panelW/2,py+h-18,panelW-10);
+        if (includeStoryCaptions) ctx.fillText(`${i+1}. ${caption || storyLabels[i]}`,x+panelW/2,py+h-18,panelW-10);
       }
     } else ctx.drawImage(photoLayer(w,h,source),px,py);
     for (const [i,[x,y]] of Object.entries(stamps)) drawBadge(ctx,Number(i),px+w*x,py+h*y,Math.max(30,Math.min(100,Math.min(w,h)*.20)));
@@ -660,10 +677,14 @@
     if (exportURL) { URL.revokeObjectURL(exportURL); exportURL = null; $('export-link').removeAttribute('href'); }
     resetGIF();
     photoView();
-    paintCard(canvas,image,mode === 'story' ? story : null);
+    const sequence = mode === 'story' ? story : null;
+    // An audience-only rendering must not remove captions from the downloadable card.
+    const output = audiencePreview ? document.createElement('canvas') : canvas;
+    paintCard(output,image,sequence);
+    if (output !== canvas) paintCard(canvas,image,sequence,false);
     if (mode === 'story' && story.length !== 3) return;
     // Fresh pixels are exported as PNG. No EXIF or GPS data are copied from the input.
-    canvas.toBlob(blob => {
+    output.toBlob(blob => {
       if (current !== renderId) return;
       if (!blob) { status('שמירת הכרטיס לא הצליחה. נסו לבחור תמונה קטנה יותר.'); return; }
       cardFile = blob;
