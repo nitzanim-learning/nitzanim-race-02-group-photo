@@ -715,3 +715,43 @@ test('one-photo short route reaches save and approval without opening extras', a
   await expect(page.locator('#pass-code')).toHaveText('NIZ-2M4');
   await expect.poll(()=>progressWrites.get(page)).toHaveLength(1);
 });
+
+test('one person can choose any object challenge, download and finish without facilitator or race progress', async ({page}, info) => {
+  await installMockCamera(page);
+  await warm(page);
+  await page.getByRole('link', {name:'בדיקה לבד במכשיר אחד'}).click();
+  await expect(page).toHaveURL(/\?solo=1$/);
+  await expect(page.locator('#solo-active')).toBeVisible();
+  await expect(page.locator('[data-subject=faces]')).toBeHidden();
+  const getOfficial = () => page.evaluate(() => [localStorage.getItem('nitzanim_v1_station02_complete'),localStorage.getItem('nitzanim_v1_start_time'),localStorage.getItem('nitzanim_v1_race02_passed'),localStorage.getItem('nitzanim_v1_race02_challenge')]);
+  const before = await getOfficial();
+  for (const [index, word] of ['שני חפצים בגבהים שונים','קשת','מעז לדבר','עפרונות'].entries()) {
+    await page.locator('#cards button').nth(index).click();
+    await expect(page.locator('#challenge-copy')).toContainText(word);
+    await expect(page.locator('#start')).toBeDisabled();
+  }
+  for (const id of ['#safety-ok','#safety-space','#safety-consent']) await page.locator(id).check();
+  await page.locator('#start').click();
+  await page.locator('#camera').click();
+  await page.locator('#capture').click();
+  await expect(page.locator('#photo-privacy-review')).toBeVisible();
+  await pngDownload(page);
+  await expect(page.locator('#approved')).toBeHidden();
+  await expect(page.locator('#unlock')).toBeHidden();
+  await expect(page.locator('#journey-actions')).toBeHidden();
+  await page.locator('#solo-review').click();
+  await expect(page.locator('#solo-result')).toBeFocused();
+  await expect(page.locator('#solo-result')).toContainText('לא נרשמה תוצאה');
+  await expect(page.locator('#practice-02')).toBeVisible();
+  await expect(page.locator('#album-bonus')).toBeVisible();
+  await expect(page.locator('#pass')).toBeHidden();
+  if(process.env.SOLO_CAPTURE) {
+    await page.locator('#solo-result').evaluate(node=>node.scrollIntoView({block:'center'}));
+    await page.screenshot({path:`/downloads/station02-solo-${info.project.name}.png`,animations:'disabled'});
+  }
+  expect(await getOfficial()).toEqual(before);
+  expect(progressWrites.get(page)).toEqual([]);
+  await page.getByRole('link',{name:'חזרה למסלול הקבוצתי'}).click();
+  await expect(page.locator('#photo-race-path')).toBeVisible();
+  await expect(page.locator('#challenge-copy')).toContainText('עוד לא נבחר אתגר');
+});
