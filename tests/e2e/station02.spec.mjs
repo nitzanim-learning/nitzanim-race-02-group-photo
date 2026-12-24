@@ -250,6 +250,8 @@ test('camera capture, local PNG, facilitator approval and offline recovery', asy
   if (process.env.STATION02_SCREENSHOTS) await page.locator('.artboard').screenshot({path:`/downloads/station02-privacy-${info.project.name}.png`});
   expect(await page.evaluate(() => ({audio: window.cameraConstraint.audio, track: window.mockTrack.readyState}))).toEqual({audio: false, track: 'ended'});
   await expect(page.locator('#frames button')).toHaveCount(3);
+  await expect(page.locator('#photo-optional-editor')).not.toHaveAttribute('open');
+  await page.locator('#photo-optional-editor summary').click();
   await page.locator('#frames button').nth(2).click();
   await page.locator('#filters button').nth(1).click();
   await page.locator('#stickers button').first().click();
@@ -396,6 +398,7 @@ test('triptych fits three portraits/landscapes in RTL, exports privately offline
     await order.evaluate(n=>n.scrollIntoView({block:'center'}));
     await page.screenshot({path:`/downloads/photo-story-order-${info.project.name}.png`,animations:'disabled'});
   }
+  await page.locator('#photo-optional-editor summary').click();
   await page.locator('#frames button').nth(1).click();
   await page.locator('#stickers button').first().click();
   await page.locator('#caption').fill('מסע בשלוש תמונות');
@@ -682,4 +685,33 @@ test('victory chime plays once, only with opted-in sound', async ({page}) => {
   await expect(page.locator('#sound-toggle')).toHaveAttribute('aria-pressed','false');
   await page.evaluate(() => window.RaceV4.markComplete());
   expect(await page.evaluate(() => window.played)).toEqual([]);
+});
+
+test('one-photo short route reaches save and approval without opening extras', async ({page}, info) => {
+  await installMockCamera(page);
+  await warm(page);
+  await expect(page.locator('#photo-race-path')).toContainText('צלמו תמונה אחת');
+  await expect(page.locator('#frame-lab')).not.toHaveAttribute('open');
+  await enterStudio(page);
+  await expect(page.locator('[data-photo-mode=still]')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('#capture-more')).not.toHaveAttribute('open');
+  await expect(page.locator('#photo-optional-editor')).not.toHaveAttribute('open');
+  await page.locator('#camera').click();
+  await page.locator('#capture').click();
+  await expect(page.locator('#photo-privacy-review')).toBeVisible();
+  await expect(page.locator('#save')).toBeEnabled();
+  expect(await page.locator('#photo-optional-editor').evaluate(editor=>Boolean(document.querySelector('#save').compareDocumentPosition(editor)&Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  await expect(page.locator('#studio-now')).toContainText('לא צריך לערוך אותו');
+  if(process.env.SHORT_ROUTE_SCREENSHOTS) {
+    await page.locator('#save').evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
+    await page.screenshot({path:`/downloads/station02-short-route-${info.project.name}.png`,animations:'disabled'});
+  }
+  await pngDownload(page);
+  await expect(page.locator('#approved')).toBeVisible();
+  await expect(page.locator('#unlock')).toBeDisabled();
+  expect(progressWrites.get(page)).toEqual([]);
+  await page.locator('#approved').check();
+  await page.locator('#unlock').click();
+  await expect(page.locator('#pass-code')).toHaveText('NIZ-2M4');
+  await expect.poll(()=>progressWrites.get(page)).toHaveLength(1);
 });
