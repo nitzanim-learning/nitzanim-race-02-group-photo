@@ -1,7 +1,18 @@
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
-  const gate = window.RaceGate, state = gate.state;
+  const gate = window.RaceGate, state = gate.state, solo = gate.solo;
+  if (solo) {
+    $('solo-entry').hidden = true;
+    $('solo-active').hidden = false;
+    $('photo-race-path').hidden = true;
+    document.querySelector('[data-race-entry]').hidden = true;
+    $('before-export').textContent = 'לפני ההורדה, ודאו שעל הכרטיס יש רק חפצים, בלי פרטים מזהים.';
+    document.querySelector('[data-subject="faces"]').hidden = true;
+    $('solo-finish').append($('practice-02'), $('album-bonus'));
+    $('practice-02').querySelector('.race-practice-items + p').textContent = 'בדקו בעצמכם מה רואים ראשון ולמה. אין צורך במדריכה או בצילום.';
+    $('album-bonus').querySelector('p').textContent = 'חשבו על שני שמות לאותו פריים מזוויות שונות. בחרו שם אחד והוסיפו אותו לכותרת הכרטיס אם תרצו.';
+  }
   const challengeArt = [
     '<path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M4 28h30M8 24h23M12 19h15M15 14h8"/><circle cx="19" cy="7" r="3" fill="currentColor"/>',
     '<path d="M4 27V14l8-4 8-6 8 6 8 4v13h-6v-8q-10-14-20 0v8z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>',
@@ -68,6 +79,7 @@
   $('caption').value = typeof oldCaption === 'string' ? oldCaption.slice(0,32) : '';
   const teamKey = 'nitzanim_v1_team_name';
   function readTeam() {
+    if (solo) return '';
     try {
       let value = localStorage.getItem(teamKey) || '';
       try { value = JSON.parse(value); } catch { /* Station 01 may store plain text. */ }
@@ -131,7 +143,7 @@
   const subjects = [...$('photo-subject').querySelectorAll('[data-subject]')];
   const subjectKey = 'nitzanim_v1_race02_photo_subject_session';
   let subject = '';
-  try { subject = sessionStorage.getItem(subjectKey) || ''; } catch { /* The choice can stay in this page. */ }
+  try { subject = solo ? 'hands' : sessionStorage.getItem(subjectKey) || ''; } catch { /* The choice can stay in this page. */ }
   if (!subjects.some(button => button.dataset.subject === subject)) subject = '';
   const selectionText = () => {
     const label = document.createElement('span');
@@ -153,15 +165,21 @@
     'הראו בידיים או בחפצים רגע של עידוד. למשל, יד אחת מסמנת שיש לה רעיון, ועוד ידיים מסמנות שהן מקשיבות. צלמו בלי פנים.',
     'בחרו מילה קצרה כמו ״עוז״. צרו את האותיות בידיים או בחפצים, וודאו שהמילה נקראת מימין לשמאל. צלמו בלי פנים.'
   ];
+  const soloIdeas = [
+    'בחרו שני חפצים בגבהים שונים. העמידו אותם על שולחן וצלמו מהצד כך שייראו כמו מגדל, בלי לערום דבר לא יציב.',
+    'סדרו חפצים קטנים בצורת קשת על שולחן. השאירו מעבר ריק מתחת למרכז הקשת וצלמו מלמעלה כששתי הרגליים על הרצפה.',
+    'בחרו שני חפצים. סובבו אחד אל השני, כאילו אחד מעז לדבר והשני מקשיב. צלמו את שניהם בפריים אחד.',
+    'כתבו ״עוז״ בעזרת עפרונות, פתקיות או חפצים. בדקו שפנים ושמות לא נכנסו לפריים ושהמילה נקראת מימין לשמאל.'
+  ];
   function challengeView() {
     $('cards').querySelectorAll('button').forEach((el,i) => el.setAttribute('aria-pressed', String(challenge === i)));
     if (challenge >= 0) {
       const name = document.createElement('strong'), detail = document.createElement('p');
       const current = challenges[challenge];
-      name.textContent = current.title; detail.textContent = current.instructions;
+      name.textContent = current.title; detail.textContent = solo ? soloIdeas[challenge] : current.instructions;
       $('challenge-copy').replaceChildren(name, detail);
-      if (subject === 'hands') { const idea = document.createElement('p'); idea.textContent = `בלי פנים: ${handsIdeas[challenge]}`; $('challenge-copy').append(idea); }
-      if (current.teamPrompt) {
+      if (!solo && subject === 'hands') { const idea = document.createElement('p'); idea.textContent = `בלי פנים: ${handsIdeas[challenge]}`; $('challenge-copy').append(idea); }
+      if (!solo && current.teamPrompt) {
         const more = document.createElement('details'); more.className = 'field-fallback';
         const summary = document.createElement('summary'); summary.textContent = 'עוד: עבודת צוות';
         const prompt = document.createElement('p'); prompt.className = 'team-prompt';
@@ -216,7 +234,7 @@
   const safetyChecks = ['safety-ok', 'safety-space', 'safety-consent'].map($).filter(Boolean);
   for (const button of subjects) button.addEventListener('click', () => {
     subject = button.dataset.subject;
-    try { sessionStorage.setItem(subjectKey, subject); } catch { /* Keep the choice in this page. */ }
+    try { if (!solo) sessionStorage.setItem(subjectKey, subject); } catch { /* Keep the choice in this page. */ }
     updateSubject(); challengeView();
   });
   updateSubject();
@@ -250,7 +268,7 @@
     setStep(3);
     $('finish-title').focus();
   }
-  const canAssist = () => !window.RaceV4.completed();
+  const canAssist = () => !solo && !window.RaceV4.completed();
   window.RaceAssist?.mount($('challenge-panel'), {
     current: () => canAssist() && stage === 1 ? 1 : null,
     advance: () => { stage = 2; state.write('stage', stage); showStudio(true); },
@@ -363,8 +381,8 @@
       ? `חסרות ${3 - story.length} מתוך שלוש תמונות.` : !image ? 'צלמו תמונה או בחרו תמונה מהגלריה.' : !cardFile ? 'הכרטיס עדיין בהכנה.' : '';
     $('gif-lock').hidden = mode !== 'burst';
     $('gif-lock').textContent = cameraOpen ? 'סגרו את המצלמה לפני השמירה.' : burst.length < 3 ? 'צלמו בומרנג של שלושה פריימים במצלמה.' : '';
-    $('studio-now').textContent = exported && !cameraOpen ? 'הראו את הכרטיס למדריכה.' : cameraOpen ? 'לחצו על ״צלמו״.'
-      : storyDone || (image && mode !== 'story') ? 'הורידו את הכרטיס כשסיימתן לעצב אותו.'
+    $('studio-now').textContent = exported && !cameraOpen ? (solo ? 'בדקו שהכרטיס ירד והמשיכו לסיום הבדיקה.' : 'הראו את הכרטיס למדריכה.') : cameraOpen ? 'לחצו על ״צלמו״.'
+      : storyDone || (image && mode !== 'story') ? 'בדקו שהפריים בטוח להצגה והורידו את הכרטיס. לא צריך לערוך אותו.'
       : mode === 'story' ? `צלמו או בחרו את התמונה הבאה: ${storyLabels[story.length]}.`
       : mode === 'burst' ? 'פתחו את המצלמה כדי לצלם בומרנג.' : 'לחצו על ״פתחו מצלמה״.';
     designView();
@@ -410,7 +428,7 @@
     if (activeBadge < 0) activeBadge=Object.keys(stamps).map(Number)[0] ?? -1;
     status(mode === 'story' && story.length < 3 ? `נשמרה תמונה ${story.length} מתוך 3. עכשיו: ${storyLabels[story.length]}.`
       : mode === 'burst' && fromBurst ? 'שלושה פריימים מוכנים. אפשר להוריד בומרנג או כרטיס PNG.'
-        : mode === 'burst' ? 'בגלריה נבחרה תמונה אחת לכרטיס PNG. לבומרנג צריך שלושה פריימים רצופים מהמצלמה.' : 'הכרטיס מוכן לעריכה.');
+        : mode === 'burst' ? 'בגלריה נבחרה תמונה אחת לכרטיס PNG. לבומרנג צריך שלושה פריימים רצופים מהמצלמה.' : 'הכרטיס מוכן לבדיקה ולהורדה.');
     photoView();
     edit();
   }
@@ -702,20 +720,21 @@
     link.hidden = false;
     link.click();
     lastPNG = {blob:cardFile, team:teamName};
-    $('journey-actions').hidden = false;
+    $('journey-actions').hidden = solo;
     $('journey-save').disabled = false;
     finishExport();
     status('הורדת הכרטיס נשלחה למכשיר. אם היא לא התחילה, השתמשו בקישור שמתחת.');
   }
   function finishExport() {
     exported = true; stage = 3;
-    $('show-facilitator').hidden = false;
-    $('studio-now').textContent = 'הראו את הכרטיס למדריכה.';
+    $('show-facilitator').hidden = solo;
+    $('studio-now').textContent = solo ? 'בדקו שהכרטיס ירד, ואז המשיכו לסיום הבדיקה.' : 'הראו את הכרטיס למדריכה.';
     const finish = $('finish-panel');
     const revealFinish = () => {
       finish.hidden = false;
-      $('approved-label').hidden = window.RaceV4.completed();
-      $('unlock').hidden = window.RaceV4.completed();
+      $('approved-label').hidden = solo || window.RaceV4.completed();
+      $('unlock').hidden = solo || window.RaceV4.completed();
+      $('solo-finish').hidden = !solo;
       if (gate.passed() && !window.RaceV4.completed()) $('unlock').textContent = 'סימון התחנה כהושלמה';
       setStep(3);
     };
@@ -777,7 +796,7 @@
       link.href = gifURL; link.download = 'nitzanim-boomerang.gif'; link.hidden = false;
       link.click();
       lastPNG = cardFile ? {blob:cardFile, team:teamName} : null;
-      if (lastPNG) { $('journey-actions').hidden = false; $('journey-save').disabled = false; }
+      if (lastPNG) { $('journey-actions').hidden = solo; $('journey-save').disabled = false; }
       finishExport();
       status('הבומרנג מוכן. אם ההורדה לא התחילה, השתמשו בקישור שמתחת.');
     } catch { status('לא הצלחנו לייצא את הבומרנג. אפשר לשמור את ה-PNG או לצלם שוב.'); }
@@ -807,7 +826,7 @@
     try {
       const already = await journey('readonly', store => store.get(photoKey));
       if (already) {
-        $('journey-actions').hidden = false;
+        $('journey-actions').hidden = solo;
         $('journey-save').disabled = !lastPNG;
         $('journey-delete').hidden = false;
       }
@@ -844,7 +863,7 @@
     $('completion-card').hidden = $('pass').hidden;
     $('completed-title').hidden = $('v5-complete').hidden;
     $('unlock-lock').hidden = $('unlock').hidden || !$('unlock').disabled;
-    const next = stage === 3 && !exported && !gate.passed() ? 'הסטודיו דולג בסיוע מדריכה. לא נוצר כרטיס צילום. אישור מעבר זמין למדריכה בלבד.' : !$('unlock').hidden && $('approved').checked ? `לחצו על ״${$('unlock').textContent}״.`
+    const next = solo ? 'בדקו את הכרטיס שהורדתם וסיימו את הבדיקה בלחיצה אחת.' : stage === 3 && !exported && !gate.passed() ? 'הסטודיו דולג בסיוע מדריכה. לא נוצר כרטיס צילום. אישור מעבר זמין למדריכה בלבד.' : !$('unlock').hidden && $('approved').checked ? `לחצו על ״${$('unlock').textContent}״.`
       : !$('pass').hidden ? 'בדקו במפת המרוץ מה עוד לא הושלם, ואז סרקו את הקוד בתחנה שאליה תגיעו.' : 'הראו למדריכה את הכרטיס על המסך.';
     const stageButtons = [['challenge-panel',stage === 1],['studio-panel',stage === 2 && !exported],['finish-panel', !$('finish-panel').hidden]];
     for (const [id, active] of stageButtons) {
@@ -865,8 +884,15 @@
     button.append(word);
     new MutationObserver(() => { word.hidden = button.dataset.done !== 'true'; }).observe(button, {attributes:true,attributeFilter:['data-done']});
   }
+  $('solo-review').addEventListener('click', () => {
+    if (!solo || !exported) return;
+    $('solo-result').textContent = 'בדיקת הצילום הושלמה. לא נרשמה תוצאה ולא ניתן קוד מעבר.';
+    $('practice-02').hidden = false;
+    $('album-bonus').hidden = false;
+    $('solo-result').focus();
+  });
   $('approved').addEventListener('change',event=>{ $('unlock').disabled=!event.target.checked; });
-  $('unlock').addEventListener('click',()=>{ if(exported && $('approved').checked) gate.unlock({approved: true}); });
+  $('unlock').addEventListener('click',()=>{ if(!solo && exported && $('approved').checked) gate.unlock({approved: true}); });
   photoView();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 })();

@@ -5,15 +5,18 @@
   const PREFIX = 'nitzanim_v1_race02_';
   const $ = id => document.getElementById(id);
   const logo = $('brand'), dialog = $('staff-dialog'), pin = $('staff-pin');
+  const solo = new URLSearchParams(location.search).get('solo') === '1';
   const memory = new Map();
   const state = {
     read(key, otherwise) {
       if (memory.has(key)) return memory.get(key);
+      if (solo) return otherwise;
       try { return JSON.parse(localStorage.getItem(PREFIX + key)) ?? otherwise; }
       catch { return otherwise; }
     },
     write(key, value) {
       memory.set(key, value);
+      if (solo) return;
       try { localStorage.setItem(PREFIX + key, JSON.stringify(value)); } catch { /* Session-only if storage is blocked. */ }
     }
   };
@@ -32,6 +35,7 @@
     if (scroll) $('finish-title').focus();
   }
   function unlock({ approved = false } = {}) {
+    if (solo) return;
     if (approved) window.RaceV4.markComplete();
     state.write('passed', true);
     showPass(true);
@@ -104,7 +108,7 @@
   $('demo-prev').addEventListener('click', () => { demoStep = Math.max(0, demoStep - 1); renderDemo(); });
   $('demo-next').addEventListener('click', () => { demoStep = Math.min(screens.length - 1, demoStep + 1); renderDemo(); });
   $('demo-close').addEventListener('click', () => demo.close());
-  window.RaceGate = { state, unlock, passed: () => state.read('passed', false) === true };
+  window.RaceGate = { state, unlock, solo, passed: () => state.read('passed', false) === true };
   if (window.RaceGate.passed()) showPass(false);
 })();
 
