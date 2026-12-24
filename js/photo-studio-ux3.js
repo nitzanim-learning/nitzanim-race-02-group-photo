@@ -364,7 +364,7 @@
     $('gif-lock').hidden = mode !== 'burst';
     $('gif-lock').textContent = cameraOpen ? 'סגרו את המצלמה לפני השמירה.' : burst.length < 3 ? 'צלמו בומרנג של שלושה פריימים במצלמה.' : '';
     $('studio-now').textContent = exported && !cameraOpen ? 'הראו את הכרטיס למדריכה.' : cameraOpen ? 'לחצו על ״צלמו״.'
-      : storyDone || (image && mode !== 'story') ? 'הורידו את הכרטיס כשסיימתן לעצב אותו.'
+      : storyDone || (image && mode !== 'story') ? 'בדקו שהפריים בטוח להצגה והורידו את הכרטיס. לא צריך לערוך אותו.'
       : mode === 'story' ? `צלמו או בחרו את התמונה הבאה: ${storyLabels[story.length]}.`
       : mode === 'burst' ? 'פתחו את המצלמה כדי לצלם בומרנג.' : 'לחצו על ״פתחו מצלמה״.';
     designView();
@@ -410,7 +410,7 @@
     if (activeBadge < 0) activeBadge=Object.keys(stamps).map(Number)[0] ?? -1;
     status(mode === 'story' && story.length < 3 ? `נשמרה תמונה ${story.length} מתוך 3. עכשיו: ${storyLabels[story.length]}.`
       : mode === 'burst' && fromBurst ? 'שלושה פריימים מוכנים. אפשר להוריד בומרנג או כרטיס PNG.'
-        : mode === 'burst' ? 'בגלריה נבחרה תמונה אחת לכרטיס PNG. לבומרנג צריך שלושה פריימים רצופים מהמצלמה.' : 'הכרטיס מוכן לעריכה.');
+        : mode === 'burst' ? 'בגלריה נבחרה תמונה אחת לכרטיס PNG. לבומרנג צריך שלושה פריימים רצופים מהמצלמה.' : 'הכרטיס מוכן לבדיקה ולהורדה.');
     photoView();
     edit();
   }
