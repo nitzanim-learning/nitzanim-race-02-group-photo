@@ -2,7 +2,7 @@
 const PREFIX = 'nitzanim_v1_race02_shell_';
 const CACHE = `${PREFIX}22`;
 const root = new URL(self.registration.scope);
-const shell = ['index.html', 'css/tokens.css', 'css/fonts/heebo-hebrew.woff2', 'css/fonts/heebo-latin.woff2', 'css/fonts/secular-hebrew.woff2', 'css/fonts/secular-latin.woff2', 'css/fonts/assistant-hebrew.woff2', 'css/fonts/assistant-latin.woff2', 'css/studio-v4.css', 'css/studio-v5.css', 'js/race-v5.js', 'js/gatekeeper-v5.js', 'js/photo-studio-ux3.js', 'assets/mark.svg', 'assets/nitzi-v5.svg', 'css/race-free-entry.css', 'css/race-assist.css', 'js/race-assist.js', 'css/race-practice.css', 'js/race-practice.js', 'js/race-free-entry.js', 'css/nitzanim-official.webp'];
+const shell = ['index.html', 'css/tokens.css', 'css/studio-v4.css', 'css/studio-v5.css', 'js/race-v5.js', 'js/gatekeeper-v5.js', 'js/photo-studio-ux3.js', 'assets/mark.svg', 'assets/nitzi-v5.svg', 'css/race-free-entry.css', 'css/race-assist.css', 'js/race-assist.js', 'css/race-practice.css', 'js/race-practice.js', 'js/race-free-entry.js', 'css/nitzanim-official.webp'];
 const json = ['data/photo-challenges.json'];
 const staticURLs = new Set(shell.map(path => new URL(path, root).href));
 const jsonURLs = new Set(json.map(path => new URL(path, root).href));
